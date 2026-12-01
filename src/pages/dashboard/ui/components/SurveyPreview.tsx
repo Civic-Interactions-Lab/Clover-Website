@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { CheckCircle } from "lucide-react";
 import { submitParticipantSurvey } from "@/api/surveys";
 import { toast } from "sonner";
+import { INTRO_LINK_ID, VIDEO_QUESTION_ID } from "@/lib/surveyVideo";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -76,6 +77,10 @@ function QuestionField({
   disabled: boolean;
   error: boolean;
 }) {
+  if (question.id === VIDEO_QUESTION_ID) {
+    return <p>{value || "No playback completion recorded."}</p>;
+  }
+
   if (question.type === "text") {
     return (
       <Input
@@ -317,7 +322,7 @@ const SurveyPreview = ({
   const [errors, setErrors] = useState<Record<string, boolean>>({});
 
   const interactive = !!userId && !readOnly;
-  const questions = survey.questions ?? [];
+  const questions = (survey.questions ?? []).filter((question) => question.id !== INTRO_LINK_ID);
   const answeredCount = questions.filter((q) => !!answers[q.id]).length;
   const progressPct =
     questions.length > 0 ? (answeredCount / questions.length) * 100 : 0;

@@ -16,6 +16,7 @@ import {
   Filler,
 } from "chart.js";
 import { Survey, SurveyQuestion } from "./SurveyPreview";
+import { INTRO_LINK_ID, VIDEO_QUESTION_ID } from "@/lib/surveyVideo";
 
 ChartJS.register(
   ArcElement,
@@ -118,7 +119,9 @@ const SurveyResult = ({
           <div className="text-2xl font-bold text-primary">
             {answers.length}
           </div>
-          <div className="text-sm text-muted-foreground">Text Responses</div>
+          <div className="text-sm text-muted-foreground">
+            {question.id === VIDEO_QUESTION_ID ? "Playback completions" : "Text Responses"}
+          </div>
         </div>
         <div className="max-h-96 overflow-y-auto space-y-3">
           {answers.length > 0 ? (
@@ -537,7 +540,7 @@ const SurveyResult = ({
               </CardTitle>
               <div className="flex items-center gap-2 flex-wrap">
                 <Badge variant="secondary" className="text-xs">
-                  {question.type.replace("_", " ").toUpperCase()}
+                  {question.id === VIDEO_QUESTION_ID ? "YOUTUBE VIDEO" : question.type.replace("_", " ").toUpperCase()}
                 </Badge>
                 <Badge variant="outline" className="text-xs">
                   {responseCount} response{responseCount !== 1 ? "s" : ""}
@@ -576,7 +579,7 @@ const SurveyResult = ({
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  const questions = survey.questions ?? [];
+  const questions = (survey.questions ?? []).filter((question) => question.id !== INTRO_LINK_ID);
 
   return (
     <div className={`space-y-6 ${className}`}>
