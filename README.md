@@ -61,6 +61,14 @@ docker build \
 
 See [.env.example](./.env.example) for where to get all the variables you will need. Mainly a Supabase project and a Google Gemini API key.
 
+## Add an intro video to a study pre-survey
+
+1. In the admin dashboard, create a new survey with a **YouTube video link**. Use a video that allows embedding and open the page for responses.
+2. Edit the study’s pre-survey, select the new page under **Intro video page**, and save. If the study is already published, edit the published pre-survey used by the participant link.
+3. Use **Preview** to check that the video plays and the pre-survey opens afterward. Preview does not save a response.
+
+When YouTube reports that playback ended, participants can rewatch or click **Next page**. Clover saves the video completion on **Next page** before showing the pre-survey. You can view the completion in **Survey Data** by selecting the video page. The record includes the video ID and indicates that playback reached the end; it does not measure watch time or attention. Use a separate video page for each study if participants should watch it again.
+
 ## Contributing
 
 We welcome contributions! Please open issues, submit pull requests, or reach out with suggestions.
@@ -127,4 +135,3 @@ This project is licensed under the MIT License. See [LICENSE](./LICENSE.md) for 
 </table>
 
 [//]: # " readme: collaborators -end "
-
