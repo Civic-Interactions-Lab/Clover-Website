@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback, useRef } from "react";
-import { getUserTypingTimeline } from "@/api/logs";
+import React, { useEffect, useMemo, useState } from "react";
+import { getUserTypingTimeline, type ParticipantTimelineEvent } from "@/api/logs";
 import { getUserData } from "@/api/user";
 import { User } from "@/types/user";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -58,9 +58,14 @@ type TimelineEvent = {
   };
 };
 
-interface TypingLogsProps {
-  userId: string;
-}
+type TypingLogsProps =
+  | { userId: string; participantEvents?: never; participantPid?: never; onReload?: never }
+  | {
+      userId?: never;
+      participantEvents: ParticipantTimelineEvent[];
+      participantPid?: string;
+      onReload: () => void;
+    };
 
 const focusEvents = [
   "TYPED",
@@ -79,8 +84,11 @@ const focusEvents = [
   "SUGGESTION_CACHED",
 ];
 
+const attentionCheckJump = "ATTENTION_CHECK_SHOWN";
+
 const eventSelectOptions = [
   { value: "SUGGESTION_SHOWN", label: "Suggestion Shown" },
+  { value: attentionCheckJump, label: "Attention Check Shown" },
   { value: "SUGGESTION_COMMIT", label: "Suggestion Commit" },
   { value: "TAB", label: "Tab Pressed" },
   { value: "RUN", label: "Run Command" },
@@ -88,8 +96,34 @@ const eventSelectOptions = [
   { value: "TYPED", label: "Typed" },
 ];
 
-const TypingLogs = ({ userId }: TypingLogsProps) => {
-  const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
+const participantEventSelectOptions = eventSelectOptions.filter(({ value }) =>
+  value === "SUGGESTION_SHOWN" || value === attentionCheckJump || value === "TYPED",
+);
+
+const matchesJumpEvent = (entry: TimelineEvent, eventType: string) =>
+  eventType === attentionCheckJump
+    ? entry.event === "SUGGESTION_SHOWN" &&
+      entry.suggestionData?.shownBug === true
+    : entry.event === eventType;
+
+const TypingLogs = ({ userId, participantEvents, participantPid, onReload }: TypingLogsProps) => {
+  const participantView = participantEvents !== undefined;
+  const [staffTimeline, setStaffTimeline] = useState<TimelineEvent[]>([]);
+  const timeline = useMemo<TimelineEvent[]>(
+    () => participantEvents?.map(({ id, timestamp, event, suggestion, attentionCheck, snapshot, correctLine, incorrectLine }) => ({
+      id,
+      timestamp,
+      type: event === "TYPED" ? "typing" : "suggestion_event",
+      event: event ?? "SUGGESTION_SHOWN",
+      content: snapshot ?? "",
+      suggestionData: event === "TYPED" ? undefined : {
+        correctLine: correctLine ?? (attentionCheck === false ? suggestion : null),
+        incorrectLine: incorrectLine ?? (attentionCheck === true ? suggestion : null),
+        shownBug: attentionCheck,
+      },
+    })) ?? staffTimeline,
+    [participantEvents, staffTimeline],
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -97,6 +131,9 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
   const [currentLogIndex, setCurrentLogIndex] = useState(0);
   const [selectedEventType, setSelectedEventType] =
     useState<string>("SUGGESTION_SHOWN");
+  const selectedEventLabel = eventSelectOptions.find(
+    ({ value }) => value === selectedEventType,
+  )?.label;
 
   const [totalRecordsFound, setTotalRecordsFound] = useState(0);
   const [fetchCancelled, setFetchCancelled] = useState(false);
@@ -189,7 +226,7 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
           : undefined,
       }));
 
-      setTimeline(timelineEvents);
+      setStaffTimeline(timelineEvents);
       setCurrentLogIndex(0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch logs");
@@ -241,14 +278,14 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
 
   const goToNextEventOfType = (eventType: string) => {
     const idx = timeline.findIndex(
-      (e, i) => i > currentLogIndex && e.event === eventType,
+      (e, i) => i > currentLogIndex && matchesJumpEvent(e, eventType),
     );
     if (idx !== -1) setCurrentLogIndex(idx);
   };
 
   const goToPreviousEventOfType = (eventType: string) => {
     for (let i = currentLogIndex - 1; i >= 0; i--) {
-      if (timeline[i].event === eventType) {
+      if (matchesJumpEvent(timeline[i], eventType)) {
         setCurrentLogIndex(i);
         return;
       }
@@ -256,10 +293,14 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
   };
 
   const hasNextEventOfType = (eventType: string) =>
-    timeline.some((e, i) => i > currentLogIndex && e.event === eventType);
+    timeline.some(
+      (e, i) => i > currentLogIndex && matchesJumpEvent(e, eventType),
+    );
 
   const hasPreviousEventOfType = (eventType: string) =>
-    timeline.some((e, i) => i < currentLogIndex && e.event === eventType);
+    timeline.some(
+      (e, i) => i < currentLogIndex && matchesJumpEvent(e, eventType),
+    );
 
   const formatSnapshot = (text: string) => {
     const lines = text.split("\n");
@@ -360,7 +401,7 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
 
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
-      if (loading) return;
+      if (loading || event.defaultPrevented) return;
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         goToPreviousLog();
@@ -374,7 +415,7 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
     return () => window.removeEventListener("keydown", handleKeyPress);
   }, [currentLogIndex, timeline.length, loading]);
 
-  if (!userId) {
+  if (!userId && !participantView) {
     return (
       <Card className="border-yellow-200 dark:border-yellow-800">
         <CardContent className="p-6">
@@ -416,18 +457,22 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
           <div className="flex flex-col space-y-1">
             <CardTitle className="text-2xl font-bold">Event Timeline</CardTitle>
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <UserIcon className="size-4" />
-              <span>
-                {currentUser ? `PID: ${currentUser.pid}` : `ID: ${userId}`}
-              </span>
-              <span>•</span>
+              {(!participantView || participantPid) && (
+                <>
+                  <UserIcon className="size-4" />
+                  <span>
+                    {participantView ? `PID: ${participantPid}` : currentUser ? `PID: ${currentUser.pid}` : `ID: ${userId}`}
+                  </span>
+                  <span>•</span>
+                </>
+              )}
               <Hash className="size-4" />
               <span>{timeline.length.toLocaleString()} Events</span>
             </div>
           </div>
         </div>
         <button
-          onClick={fetchLogs}
+          onClick={onReload ?? fetchLogs}
           disabled={loading}
           className="px-4 py-2 bg-primary text-primary-foreground rounded-lg disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed hover:bg-primary/90 transition-colors flex items-center gap-2"
         >
@@ -470,7 +515,7 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
           <div className="text-center py-12">
             <FileText className="size-12 text-muted-foreground mx-auto mb-4" />
             <p className="text-muted-foreground text-lg">
-              No events found for this user.
+              {participantView ? "No events were recorded for this activity." : "No events found for this user."}
             </p>
           </div>
         ) : timeline.length > 0 && !loading ? (
@@ -545,8 +590,8 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
                       <CustomSelect
                         value={selectedEventType}
                         onValueChange={setSelectedEventType}
-                        options={eventSelectOptions}
-                        className="w-44"
+                        options={participantView ? participantEventSelectOptions : eventSelectOptions}
+                        className="w-52"
                         placeholder="Select event"
                       />
                       <button
@@ -570,12 +615,13 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
                     </div>
                     <div className="text-sm text-muted-foreground">
                       <span className="font-medium">
-                        {getEventDisplayName(selectedEventType)}:
+                        {selectedEventLabel}:
                       </span>
                       <span className="ml-1">
                         {
-                          timeline.filter((e) => e.event === selectedEventType)
-                            .length
+                          timeline.filter((e) =>
+                            matchesJumpEvent(e, selectedEventType),
+                          ).length
                         }{" "}
                         events
                       </span>
@@ -603,7 +649,11 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
                         {getEventDisplayName(timeline[currentLogIndex].event)}
                       </CardTitle>
                       <div className="text-sm text-muted-foreground font-mono">
-                        {timeline[currentLogIndex].event}
+                        {participantView && timeline[currentLogIndex].suggestionData ? (
+                          <>Attention Check: {timeline[currentLogIndex].suggestionData?.shownBug == null
+                            ? "Not recorded"
+                            : timeline[currentLogIndex].suggestionData.shownBug ? "Yes" : "No"}</>
+                        ) : !participantView && timeline[currentLogIndex].event}
                       </div>
                     </div>
                   </div>
@@ -612,10 +662,13 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
                 <CardContent className="space-y-6">
                   {/* Snapshot */}
                   {timeline[currentLogIndex].content ? (
-                    formatSnapshot(timeline[currentLogIndex].content)
+                    <>
+                      {participantView && <p className="text-sm font-medium">Editor context</p>}
+                      {formatSnapshot(timeline[currentLogIndex].content)}
+                    </>
                   ) : (
                     <p className="text-sm text-muted-foreground italic">
-                      No snapshot recorded
+                      {participantView ? "No editor context recorded for this event." : "No snapshot recorded"}
                     </p>
                   )}
 
@@ -650,7 +703,7 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
                                     </span>
                                     {userSawCorrect && (
                                       <span className="px-2 py-1 bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200 text-xs rounded-full flex items-center gap-1">
-                                        <Eye className="size-3" /> USER SAW THIS
+                                            <Eye className="size-3" /> {participantView ? "YOU SAW THIS" : "USER SAW THIS"}
                                       </span>
                                     )}
                                     {isAccept && userSawCorrect && (
@@ -671,11 +724,11 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
                                 <div>
                                   <div className="flex items-center gap-2 mb-2">
                                     <span className="text-sm font-medium text-muted-foreground">
-                                      Incorrect Line (Bug):
+                                      {participantView ? "Incorrect Line:" : "Incorrect Line (Bug):"}
                                     </span>
                                     {userSawBug && (
                                       <span className="px-2 py-1 bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200 text-xs rounded-full flex items-center gap-1">
-                                        <Eye className="size-3" /> USER SAW THIS
+                                        <Eye className="size-3" /> {participantView ? "YOU SAW THIS" : "USER SAW THIS"}
                                       </span>
                                     )}
                                     {isAccept && userSawBug && (
@@ -698,7 +751,7 @@ const TypingLogs = ({ userId }: TypingLogsProps) => {
                                   No suggestion line content in database.
                                 </div>
                               )}
-                              {s.shownBug !== null && (
+                              {!participantView && s.shownBug !== null && (
                                 <div className="flex items-center gap-2">
                                   <span className="text-sm font-medium text-muted-foreground">
                                     Bug Shown:

@@ -74,6 +74,23 @@ export interface UserTimelineLog {
   };
 }
 
+export interface ParticipantTimelineEvent {
+  id: string;
+  timestamp: number;
+  event?: "SUGGESTION_SHOWN" | "TYPED";
+  suggestion: string | null;
+  attentionCheck: boolean | null;
+  snapshot?: string | null;
+  correctLine?: string | null;
+  incorrectLine?: string | null;
+}
+
+export function getParticipantTimeline(surveyId: string | null, offset: number) {
+  const params = new URLSearchParams({ offset: String(offset) });
+  if (surveyId) params.set("surveyId", surveyId);
+  return get<{ events: ParticipantTimelineEvent[]; hasMore: boolean }>(`/survey/participant-timeline?${params}`);
+}
+
 export async function getUserTypingTimeline(
   userId: string,
   offset: number,

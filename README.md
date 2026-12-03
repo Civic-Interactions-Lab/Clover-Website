@@ -61,6 +61,10 @@ docker build \
 
 See [.env.example](./.env.example) for where to get all the variables you will need. Mainly a Supabase project and a Google Gemini API key.
 
+## Post-survey debrief
+
+After a participant completes their study’s published post-survey, the confirmation page explains Attention Checks and links to their **Event Timeline**. The API verifies enrollment and the saved response before returning the participant’s recorded suggestions, editor context, and typing from sessions linked to the study. The dashboard and debrief use the study’s configured survey ID, so no special query flag is needed on the post-survey link.
+
 ## Contributing
 
 We welcome contributions! Please open issues, submit pull requests, or reach out with suggestions.

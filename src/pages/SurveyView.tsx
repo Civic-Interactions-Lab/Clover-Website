@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import SurveyPreview, {
   Participant,
@@ -6,58 +7,57 @@ import SurveyPreview, {
 } from "./dashboard/ui/components/SurveyPreview";
 import { supabase } from "@/lib/supabaseClient.ts";
 import { AlertTriangle, CheckCircle } from "lucide-react";
-import { BASE_ENDPOINT } from "@/api/endpoints";
 import { createStudyHandoff } from "@/api/auth";
 import { Button } from "@/components/ui/button";
+import { getParticipantSurvey, submitParticipantSurvey } from "@/api/surveys";
 
-const SurveyView = () => {
+function SurveyFlow({ surveyId, userId, studySlug }: {
+  surveyId: string | null;
+  userId: string | null;
+  studySlug: string | null;
+}) {
   const [survey, setSurvey] = useState<Survey | null>(null);
   const [user, setUser] = useState<Participant | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [alreadySubmitted, setAlreadySubmitted] = useState(false);
+  const [isPostSurvey, setIsPostSurvey] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [continuing, setContinuing] = useState(false);
   const [continueError, setContinueError] = useState("");
-
-  const urlParams = new URLSearchParams(window.location.search);
-  const surveyId = urlParams.get("surveyId");
-  const userId = urlParams.get("userId");
-  const studySlug = urlParams.get("studySlug");
+  const showDebrief = isPostSurvey;
+  const canContinueToStudy = studySlug && !isPostSurvey;
 
   useEffect(() => {
-    if (surveyId && userId) {
-      loadSurveyAndUser();
-    } else {
+    if (!surveyId || !userId) {
       setLoading(false);
+      return;
     }
-  }, [surveyId, userId]);
-
-  const loadSurveyAndUser = async () => {
-    try {
-      setLoading(true);
-      const { data, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !data.session?.access_token) {
-        throw new Error("Sign in to complete this survey.");
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await getParticipantSurvey(surveyId, userId);
+        if (result.error || !result.survey) throw new Error(result.error || "Could not load the survey.");
+        if (cancelled) return;
+        const submitted = result.alreadySubmitted === true;
+        if (!cancelled) {
+          setSurvey(result.survey);
+          setUser(result.user ?? null);
+          setAlreadySubmitted(submitted);
+          setIsPostSurvey(result.isPostSurvey === true);
+        }
+      } catch (error) {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : "Could not load the survey.");
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      const response = await fetch(
-        `${BASE_ENDPOINT}/survey/${encodeURIComponent(surveyId!)}/participant?userId=${encodeURIComponent(userId!)}`,
-        { headers: { Authorization: `Bearer ${data.session.access_token}` } },
-      );
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not load the survey.");
-      setSurvey(result.survey as Survey);
-      setUser(result.user as Participant);
-      setAlreadySubmitted(result.alreadySubmitted === true);
-    } catch (error) {
-      console.error("Error loading survey and user data:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    })();
+    return () => { cancelled = true; };
+  }, [surveyId, userId]);
 
   const handleSuccess = () => {
     setShowSuccess(true);
-    if (studySlug) void continueToStudy();
+    if (canContinueToStudy) void continueToStudy();
   };
 
   const continueToStudy = async () => {
@@ -94,22 +94,9 @@ const SurveyView = () => {
   };
 
   const submitSurvey = async (answers: Record<string, string>) => {
-    const { data, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError || !data.session?.access_token) {
-      throw new Error("Sign in to complete this survey.");
-    }
-    const response = await fetch(`${BASE_ENDPOINT}/survey/${encodeURIComponent(surveyId!)}/responses`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${data.session.access_token}`,
-      },
-      body: JSON.stringify({
-        answers: Object.entries(answers).map(([questionId, value]) => ({ questionId, value })),
-      }),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Failed to submit survey.");
+    const { error } = await submitParticipantSurvey(surveyId!,
+      Object.entries(answers).map(([questionId, value]) => ({ questionId, value })), userId!);
+    if (error) throw new Error(error);
   };
 
   if (loading) {
@@ -148,8 +135,7 @@ const SurveyView = () => {
             <AlertTriangle className="w-12 h-12 text-destructive mx-auto mb-4" />
             <h2 className="text-xl font-semibold mb-2">Survey Not Found</h2>
             <p className="text-muted-foreground">
-              The survey or user data could not be loaded. Please check your
-              access permissions.
+              {loadError || "The survey or user data could not be loaded. Please check your access permissions."}
             </p>
           </CardContent>
         </Card>
@@ -157,7 +143,7 @@ const SurveyView = () => {
     );
   }
 
-  if (!survey.is_active) {
+  if (!survey.is_active && !(showDebrief && alreadySubmitted)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Card className="max-w-md">
@@ -189,7 +175,24 @@ const SurveyView = () => {
                 ? "You have already submitted a response for this survey."
                 : "Thank you for completing the survey. Your response has been recorded."}
             </p>
-            {studySlug && (
+            {showDebrief && (
+              <section className="mt-6 space-y-3 border-t pt-6 text-left" aria-labelledby="study-debrief">
+                <h3 id="study-debrief" className="text-lg font-semibold">Study Debrief</h3>
+                <p className="text-muted-foreground">
+                  During the programming activity, CLOVER deliberately included some incorrect or
+                  misleading code suggestions. We call these suggestions “Attention Checks.”
+                  They help us understand how participants check and respond to AI-generated code.
+                </p>
+                <p className="text-muted-foreground">
+                  In your dashboard’s Event Timeline, you can review the suggestions you were shown.
+                  Attention Checks are marked “Yes” in the “Attention Check” column.
+                </p>
+                <Button asChild>
+                  <Link to={`/dashboard/participant?${new URLSearchParams({ surveyId: surveyId! })}`}>Open Dashboard</Link>
+                </Button>
+              </section>
+            )}
+            {canContinueToStudy && (
               <div className="mt-6 space-y-3">
                 {continueError && <p role="alert" className="text-destructive">{continueError}</p>}
                 <Button onClick={() => void continueToStudy()} disabled={continuing}>
@@ -214,6 +217,18 @@ const SurveyView = () => {
       />
     </div>
   );
-};
+}
+
+function SurveyView() {
+  const [params] = useSearchParams();
+  return (
+    <SurveyFlow
+      key={params.toString()}
+      surveyId={params.get("surveyId")}
+      userId={params.get("userId")}
+      studySlug={params.get("studySlug")}
+    />
+  );
+}
 
 export default SurveyView;

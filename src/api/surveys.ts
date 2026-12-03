@@ -1,6 +1,6 @@
 import { BASE_ENDPOINT } from "./endpoints";
 import { apiFetch } from "./request";
-import type { Survey, SurveyQuestion } from "@/pages/dashboard/ui/components/SurveyPreview";
+import type { Participant, Survey, SurveyQuestion } from "@/pages/dashboard/ui/components/SurveyPreview";
 
 export interface AdminSurveyResponse {
   id: string;
@@ -45,6 +45,12 @@ export async function getCompletedSurvey(surveyId: string, userId: string): Prom
 }> {
   return get<{ survey: Survey; user: { id: string; first_name: string | null; pid: string | null }; answers: { questionId: string; value: string }[] }>(
     `/admin/surveys/${encodeURIComponent(surveyId)}/responses/${encodeURIComponent(userId)}`,
+  );
+}
+
+export function getParticipantSurvey(surveyId: string, userId: string) {
+  return get<{ survey: Survey; user: Participant; alreadySubmitted: boolean; isPostSurvey: boolean }>(
+    `/survey/${encodeURIComponent(surveyId)}/participant?userId=${encodeURIComponent(userId)}`,
   );
 }
 

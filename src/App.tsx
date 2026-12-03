@@ -23,8 +23,6 @@ import SettingsView from "./pages/settings/ui/views/SettingsView";
 import SignUpView from "./pages/auth/ui/views/SignUpView";
 import LogInView from "./pages/auth/ui/views/LogInView";
 import AnonymousLoginView from "./pages/auth/ui/views/AnonymousLoginView";
-import Construction from "./pages/Construction";
-import { ConstructionRoute, EarlyAccessProvider } from "./hooks/useEarlyAccess";
 import { PublicLayout } from "./pages/PublicLayout";
 import UserDetailsView from "./pages/dashboard/ui/views/admin/UserDetailsView";
 import CreateEditConsentView from "./pages/dashboard/ui/views/admin/CreateEditConsentView";
@@ -33,6 +31,7 @@ import CreateEditSurveyView from "./pages/dashboard/ui/views/admin/CreateEditSur
 import UserEditsViewer from "./pages/dashboard/ui/views/admin/UserEditsViewer";
 import CompletedSurveyView from "./pages/dashboard/ui/components/CompletedSurveyView";
 import ClassStatView from "./pages/dashboard/ui/views/admin/ClassStatView";
+import StudentRedirect from "./pages/dashboard/ui/layout/StudentRedirect";
 
 const queryClient = new QueryClient();
 
@@ -54,12 +53,17 @@ const ProtectedRoute = (): JSX.Element => {
   return <Outlet />;
 };
 
-const StudyAnonymousRoute = (): JSX.Element =>
-  new URLSearchParams(window.location.search).has("studySlug") ? (
-    <AnonymousLoginView />
-  ) : (
-    <Navigate to="/early-access" replace />
+const LoginGate = (): JSX.Element => {
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) return <Loading />;
+  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+
+  return (
+    <div className="flex min-h-screen flex-col px-4 py-8">
+      <LogInView />
+    </div>
   );
+};
 
 /**
  * App component that contains the main routing logic for the application.
@@ -68,82 +72,50 @@ const StudyAnonymousRoute = (): JSX.Element =>
 const App = (): JSX.Element => {
   return (
     <QueryClientProvider client={queryClient}>
-      <EarlyAccessProvider>
-        <UserProvider>
-          <main className="flex flex-col">
-            <Routes>
-              <Route element={<RootLayout />}>
-                <Route element={<ConstructionRoute />}>
-                  {/* Auth Routes */}
-                  <Route element={<ProtectedRoute />}>
-                    <Route path="/dashboard/*" element={<Dashboard />}>
-                      <Route
-                        path="users/:userId"
-                        element={<UserDetailsView />}
-                      />
-                      <Route
-                        path="users/:userId/edits"
-                        element={<UserEditsViewer />}
-                      />
-                      <Route
-                        path="admin-surveys/completed"
-                        element={<CompletedSurveyView />}
-                      />
-                      <Route
-                        path="admin-classes/:instructorId/:classId"
-                        element={<ClassStatView />}
-                      />
-                    </Route>
-                    <Route path="/quiz" element={<QuizPage />} />
-                    <Route path="/settings" element={<SettingsView />} />
-                    <Route path="/profile" element={<Profile />} />
-                    <Route
-                      path="/classes/:classId"
-                      element={<ClassDetailsView />}
-                    />
-                    <Route
-                      path="/classes/:classId/edit"
-                      element={<ClassCreateEditView />}
-                    />
-                    <Route
-                      path="/classes/create"
-                      element={<ClassCreateEditView />}
-                    />
-                    <Route
-                      path="/consent"
-                      element={<CreateEditConsentView />}
-                    />
-                    <Route
-                      path="/survey/:surveyId"
-                      element={<CreateEditSurveyView />}
-                    />
-                  </Route>
-                  {/* Public Routes */}
-
-                  <Route path="/" element={<PublicLayout />}>
-                    <Route index element={<Landing />} />
-                    <Route path="home" element={<Landing />} />
-                    <Route path="about" element={<About />} />
-                    <Route path="download" element={<Download />} />
-                    <Route path="/login" element={<LogInView />} />
-                    <Route path="/signup" element={<SignUpView />} />
-                    <Route path="/getting-started" element={<Help />} />
-                    <Route path="/passwordreset" element={<Reset />} />
-                  </Route>
-                </Route>
-                <Route path="/anonymous" element={<PublicLayout />}>
-                  <Route index element={<StudyAnonymousRoute />} />
-                </Route>
-                <Route path="/resetform" element={<PasswordCallback />} />
-                <Route path="/auth" element={<AuthCallback />} />
-                <Route path="/auth/vscode" element={<VSCodeAuthCallback />} />
-                <Route path="/early-access" element={<Construction />} />
-                <Route path="/survey" element={<SurveyView />} />
+      <UserProvider>
+        <main className="flex flex-col">
+          <Routes>
+            <Route element={<RootLayout />}>
+              <Route path="/dashboard/*" element={<Dashboard />}>
+                <Route path="users/:userId" element={<UserDetailsView />} />
+                <Route path="users/:userId/edits" element={<UserEditsViewer />} />
+                <Route path="admin-surveys/completed" element={<CompletedSurveyView />} />
+                <Route path="admin-classes/:instructorId/:classId" element={<ClassStatView />} />
               </Route>
-            </Routes>
-          </main>
-        </UserProvider>
-      </EarlyAccessProvider>
+              <Route element={<StudentRedirect />}>
+                <Route index element={<LoginGate />} />
+                <Route path="/login" element={<LoginGate />} />
+                <Route path="/early-access" element={<Navigate to="/" replace />} />
+                <Route element={<PublicLayout />}>
+                  <Route path="/signup" element={<SignUpView />} />
+                  <Route path="/passwordreset" element={<Reset />} />
+                </Route>
+                <Route element={<ProtectedRoute />}>
+                  <Route path="/quiz" element={<QuizPage />} />
+                  <Route path="/settings" element={<SettingsView />} />
+                  <Route path="/profile" element={<Profile />} />
+                  <Route path="/classes/:classId" element={<ClassDetailsView />} />
+                  <Route path="/classes/:classId/edit" element={<ClassCreateEditView />} />
+                  <Route path="/classes/create" element={<ClassCreateEditView />} />
+                  <Route path="/consent" element={<CreateEditConsentView />} />
+                  <Route path="/survey/:surveyId" element={<CreateEditSurveyView />} />
+                  <Route element={<PublicLayout />}>
+                    <Route path="/home" element={<Landing />} />
+                    <Route path="/about" element={<About />} />
+                    <Route path="/download" element={<Download />} />
+                    <Route path="/getting-started" element={<Help />} />
+                  </Route>
+                </Route>
+              </Route>
+              <Route path="/anonymous" element={<AnonymousLoginView />} />
+              <Route path="/resetform" element={<PasswordCallback />} />
+              <Route path="/auth" element={<AuthCallback />} />
+              <Route path="/auth/vscode" element={<VSCodeAuthCallback />} />
+              <Route path="/survey" element={<SurveyView />} />
+            </Route>
+          </Routes>
+        </main>
+      </UserProvider>
     </QueryClientProvider>
   );
 };
