@@ -7,6 +7,7 @@ import {
   FileText,
   Settings,
   CopyIcon,
+  Trash2,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import UserAvatar from "@/components/UserAvatar";
@@ -19,11 +20,21 @@ import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import ActivityStatsCards from "../components/ActivityStatsCards";
 import { useState, useEffect } from "react";
-import { listAdminSurveys } from "@/api/surveys";
+import { deleteAdminSurvey, listAdminSurveys } from "@/api/surveys";
 import NewSurveyDialog from "@/pages/dashboard/ui/components/NewSurveyDialog";
 import CustomSelect from "@/components/CustomSelect";
 import { toast } from "sonner";
 import { Separator } from "@/components/ui/separator";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface AdminProfileViewProps {
   userData: User;
@@ -43,6 +54,8 @@ const AdminProfileView = ({ userData }: AdminProfileViewProps) => {
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [selectedSurveyId, setSelectedSurveyId] = useState<string>("");
   const [loadingSurveys, setLoadingSurveys] = useState(false);
+  const [confirmDeleteSurvey, setConfirmDeleteSurvey] = useState(false);
+  const [deletingSurvey, setDeletingSurvey] = useState(false);
 
   // Fetch surveys on component mount
   useEffect(() => {
@@ -84,6 +97,22 @@ const AdminProfileView = ({ userData }: AdminProfileViewProps) => {
     toast.success("Copied to clipboard");
   };
 
+  const selectedSurvey = surveys.find((survey) => survey.id === selectedSurveyId);
+  const handleDeleteSurvey = async () => {
+    if (!selectedSurveyId) return;
+    setDeletingSurvey(true);
+    const { error } = await deleteAdminSurvey(selectedSurveyId);
+    setDeletingSurvey(false);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    toast.success("Survey deleted");
+    setConfirmDeleteSurvey(false);
+    setSelectedSurveyId("");
+    await fetchSurveys();
+  };
+
   return (
     <>
       <NewSurveyDialog
@@ -91,6 +120,22 @@ const AdminProfileView = ({ userData }: AdminProfileViewProps) => {
         onOpenChange={setShowNewSurveyDialog}
         onSurveyCreated={handleSurveyCreated}
       />
+      <AlertDialog open={confirmDeleteSurvey} onOpenChange={(open) => !deletingSurvey && setConfirmDeleteSurvey(open)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this survey?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {selectedSurvey?.title || "This survey"} will be permanently deleted. Surveys with participant responses or assigned to a study must be removed from the study first, and surveys with responses cannot be deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingSurvey}>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={deletingSurvey} onClick={(event) => { event.preventDefault(); void handleDeleteSurvey(); }}>
+              {deletingSurvey ? "Deleting…" : "Delete survey"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <div className="w-full max-w-7xl mx-auto p-6">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
@@ -296,6 +341,16 @@ const AdminProfileView = ({ userData }: AdminProfileViewProps) => {
                         >
                           <Edit className="h-4 w-4 mr-2" />
                           Edit Survey
+                        </Button>
+                        <Button
+                          onClick={() => setConfirmDeleteSurvey(true)}
+                          disabled={!selectedSurveyId || deletingSurvey}
+                          variant="destructive"
+                          size="sm"
+                          className="w-full sm:w-auto shrink-0 mb-auto text-sm"
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete Survey
                         </Button>
                       </div>
 

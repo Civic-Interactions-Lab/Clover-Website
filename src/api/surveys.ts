@@ -32,6 +32,21 @@ export async function updateAdminSurvey(
   return send<{ survey: Survey }>(`/admin/surveys/${encodeURIComponent(surveyId)}`, "PUT", input);
 }
 
+export async function deleteAdminSurvey(surveyId: string): Promise<{ error?: string }> {
+  try {
+    const response = await apiFetch(`${BASE_ENDPOINT}/admin/surveys/${encodeURIComponent(surveyId)}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      const value = await response.json().catch(() => ({}));
+      return { error: value.error || "Could not delete survey." };
+    }
+    return {};
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not delete survey." };
+  }
+}
+
 export async function listAdminSurveyResponses(surveyId?: string): Promise<{ responses?: AdminSurveyResponse[]; error?: string }> {
   const query = surveyId ? `?surveyId=${encodeURIComponent(surveyId)}` : "";
   return get<{ responses: AdminSurveyResponse[] }>(`/admin/survey-responses${query}`);
