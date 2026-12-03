@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import CustomSelect from "@/components/CustomSelect";
 import type { ParticipantTimelineEvent } from "@/api/logs";
 
@@ -38,6 +38,7 @@ type SuggestionTableProps = {
 } & (
   | {
       exposures?: never;
+      onExposureClick?: never;
       logItems: UserActivityLogItem[];
       mode?: UserMode;
       onRowClick?: (
@@ -46,7 +47,12 @@ type SuggestionTableProps = {
         allLogItems: UserActivityLogItem[],
       ) => void;
     }
-  | { exposures: ParticipantTimelineEvent[]; logItems?: never; onRowClick?: never }
+  | {
+      exposures: ParticipantTimelineEvent[];
+      onExposureClick?: (id: string, trigger: HTMLButtonElement) => void;
+      logItems?: never;
+      onRowClick?: never;
+    }
 );
 
 export const SuggestionTable = ({
@@ -54,6 +60,7 @@ export const SuggestionTable = ({
   exposures,
   defaultItemsPerPage = 10,
   onRowClick,
+  onExposureClick,
 }: SuggestionTableProps) => {
   const isExposureTable = exposures !== undefined;
   const [eventFilter, setEventFilter] = useState<EventFilter>(EventFilter.ALL);
@@ -131,7 +138,7 @@ export const SuggestionTable = ({
 
   const filteredExposures = useMemo(
     () => (exposures ?? []).filter((entry) =>
-      entry.event !== "TYPED" && (
+      (entry.event === undefined || entry.event === "SUGGESTION_SHOWN") && (
         bugFilter === BugFilter.ALL ||
         entry.attentionCheck === (bugFilter === BugFilter.HAS_BUG)
       ),
@@ -333,8 +340,31 @@ export const SuggestionTable = ({
                 <TableRow key={entry.id} className="text-center">
                   <TableCell className="py-3">{startIndex + index + 1}</TableCell>
                   <TableCell>{new Date(entry.timestamp).toLocaleString()}</TableCell>
-                  <TableCell className="whitespace-pre-wrap break-all text-left">
-                    {entry.suggestion === null ? "Not recorded" : <code>{entry.suggestion}</code>}
+                  <TableCell className={`whitespace-pre-wrap break-all text-left ${onExposureClick ? "group relative hover:bg-muted/50" : ""}`}>
+                    <div className="flex items-center justify-between gap-3">
+                      <span>{entry.suggestion === null ? "Not recorded" : <code>{entry.suggestion}</code>}</span>
+                      {onExposureClick && (
+                        <span
+                          aria-hidden="true"
+                          className={buttonVariants({
+                            size: "sm",
+                            variant: "outline",
+                            className: "shrink-0 transition-opacity motion-reduce:transition-none [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+                          })}
+                        >
+                          Show Suggestion Details
+                        </span>
+                      )}
+                    </div>
+                    {onExposureClick && (
+                      <button
+                        type="button"
+                        className="absolute inset-0 w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        aria-haspopup="dialog"
+                        aria-label={`Suggestion Details for suggestion ${startIndex + index + 1}`}
+                        onClick={(event) => onExposureClick(entry.id, event.currentTarget)}
+                      />
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant={entry.attentionCheck === null ? "outline" : entry.attentionCheck ? "destructive" : "default"}>

@@ -77,7 +77,7 @@ export interface UserTimelineLog {
 export interface ParticipantTimelineEvent {
   id: string;
   timestamp: number;
-  event?: "SUGGESTION_SHOWN" | "TYPED";
+  event?: "SUGGESTION_SHOWN" | "SUGGESTION_COMMIT" | "SUGGESTION_LINE_REJECT" | "TYPED" | "TAB" | "RUN";
   suggestion: string | null;
   attentionCheck: boolean | null;
   snapshot?: string | null;

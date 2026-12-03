@@ -59,11 +59,12 @@ type TimelineEvent = {
 };
 
 type TypingLogsProps =
-  | { userId: string; participantEvents?: never; participantPid?: never; onReload?: never }
+  | { userId: string; participantEvents?: never; participantPid?: never; initialEventIndex?: never; onReload?: never }
   | {
       userId?: never;
       participantEvents: ParticipantTimelineEvent[];
       participantPid?: string;
+      initialEventIndex?: number;
       onReload: () => void;
     };
 
@@ -96,9 +97,19 @@ const eventSelectOptions = [
   { value: "TYPED", label: "Typed" },
 ];
 
-const participantEventSelectOptions = eventSelectOptions.filter(({ value }) =>
-  value === "SUGGESTION_SHOWN" || value === attentionCheckJump || value === "TYPED",
-);
+const participantEventGuide = [
+  { value: "TYPED", label: "Typed", description: "A typing event recorded while you edited your code." },
+  { value: "SUGGESTION_SHOWN", label: "Suggestion Shown", description: "CLOVER displayed a code suggestion in your editor." },
+  { value: "TAB", label: "Tab Pressed", description: "A Tab key press was recorded. A separate Suggestion Commit indicates that a suggestion was inserted." },
+  { value: "SUGGESTION_COMMIT", label: "Suggestion Commit", description: "A CLOVER suggestion was inserted into your code." },
+  { value: "SUGGESTION_LINE_REJECT", label: "Suggestion Dismissed", description: "A CLOVER suggestion was dismissed." },
+  { value: "RUN", label: "Run Command", description: "A run was recorded in the editor terminal." },
+];
+
+const participantEventSelectOptions = [
+  ...participantEventGuide,
+  { value: attentionCheckJump, label: "Attention Check Shown" },
+];
 
 const matchesJumpEvent = (entry: TimelineEvent, eventType: string) =>
   eventType === attentionCheckJump
@@ -106,17 +117,17 @@ const matchesJumpEvent = (entry: TimelineEvent, eventType: string) =>
       entry.suggestionData?.shownBug === true
     : entry.event === eventType;
 
-const TypingLogs = ({ userId, participantEvents, participantPid, onReload }: TypingLogsProps) => {
+const TypingLogs = ({ userId, participantEvents, participantPid, initialEventIndex = 0, onReload }: TypingLogsProps) => {
   const participantView = participantEvents !== undefined;
   const [staffTimeline, setStaffTimeline] = useState<TimelineEvent[]>([]);
   const timeline = useMemo<TimelineEvent[]>(
     () => participantEvents?.map(({ id, timestamp, event, suggestion, attentionCheck, snapshot, correctLine, incorrectLine }) => ({
       id,
       timestamp,
-      type: event === "TYPED" ? "typing" : "suggestion_event",
+      type: event === "TYPED" ? "typing" : event === "TAB" || event === "RUN" ? "other" : "suggestion_event",
       event: event ?? "SUGGESTION_SHOWN",
       content: snapshot ?? "",
-      suggestionData: event === "TYPED" ? undefined : {
+      suggestionData: event === "TYPED" || event === "TAB" || event === "RUN" ? undefined : {
         correctLine: correctLine ?? (attentionCheck === false ? suggestion : null),
         incorrectLine: incorrectLine ?? (attentionCheck === true ? suggestion : null),
         shownBug: attentionCheck,
@@ -128,10 +139,11 @@ const TypingLogs = ({ userId, participantEvents, participantPid, onReload }: Typ
   const [error, setError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
 
-  const [currentLogIndex, setCurrentLogIndex] = useState(0);
+  const [currentLogIndex, setCurrentLogIndex] = useState(initialEventIndex);
   const [selectedEventType, setSelectedEventType] =
     useState<string>("SUGGESTION_SHOWN");
-  const selectedEventLabel = eventSelectOptions.find(
+  const jumpOptions = participantView ? participantEventSelectOptions : eventSelectOptions;
+  const selectedEventLabel = jumpOptions.find(
     ({ value }) => value === selectedEventType,
   )?.label;
 
@@ -325,6 +337,8 @@ const TypingLogs = ({ userId, participantEvents, participantPid, onReload }: Typ
         return Keyboard;
       case "SUGGESTION_COMMIT":
         return CheckCircle;
+      case "SUGGESTION_LINE_REJECT":
+        return XCircle;
       case "SUGGESTION_SHOWN":
         return Eye;
       case "SUGGESTION_GENERATED":
@@ -384,6 +398,7 @@ const TypingLogs = ({ userId, participantEvents, participantPid, onReload }: Typ
       TYPED: "Typed",
       TAB: "Tab Pressed",
       SUGGESTION_COMMIT: "Suggestion Commit",
+      SUGGESTION_LINE_REJECT: "Suggestion Dismissed",
       SUGGESTION_SHOWN: "Suggestion Shown",
       SUGGESTION_GENERATED: "Generated",
       SUGGESTION_REQUESTED: "Requested",
@@ -482,6 +497,13 @@ const TypingLogs = ({ userId, participantEvents, participantPid, onReload }: Typ
       </CardHeader>
 
       <CardContent className="space-y-6">
+        {participantView && (
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+            {participantEventGuide.map(({ value, label, description }) => (
+              <li key={value}><strong>{label}:</strong> {description}</li>
+            ))}
+          </ul>
+        )}
         {loading && (
           <Card className="bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800">
             <CardContent className="p-6">
@@ -590,7 +612,7 @@ const TypingLogs = ({ userId, participantEvents, participantPid, onReload }: Typ
                       <CustomSelect
                         value={selectedEventType}
                         onValueChange={setSelectedEventType}
-                        options={participantView ? participantEventSelectOptions : eventSelectOptions}
+                        options={jumpOptions}
                         className="w-52"
                         placeholder="Select event"
                       />
