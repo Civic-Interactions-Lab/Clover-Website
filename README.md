@@ -69,6 +69,10 @@ See [.env.example](./.env.example) for where to get all the variables you will n
 
 When YouTube reports that playback ended, participants can rewatch or click **Next page**. Clover saves the video completion on **Next page** before showing the pre-survey. You can view the completion in **Survey Data** by selecting the video page. The record includes the video ID and indicates that playback reached the end; it does not measure watch time or attention. Use a separate video page for each study if participants should watch it again.
 
+## Post-survey debrief
+
+After a participant completes their study’s published post-survey, the confirmation page explains Attention Checks and links to their **Event Timeline**. The API verifies enrollment and the saved response before returning the participant’s recorded suggestions, editor context, and typing from sessions linked to the study. The dashboard and debrief use the study’s configured survey ID, so no special query flag is needed on the post-survey link.
+
 ## Contributing
 
 We welcome contributions! Please open issues, submit pull requests, or reach out with suggestions.

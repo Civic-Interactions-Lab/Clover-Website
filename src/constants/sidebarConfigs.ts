@@ -18,6 +18,7 @@ import StudentStatsView from "../pages/dashboard/ui/views/student/StudentStatsVi
 import StudentClassesView from "@/pages/dashboard/ui/views/student/StudentClassesView";
 import StudentRegisterClassView from "@/pages/dashboard/ui/views/student/StudentRegisterClassView";
 import StudentLogsView from "@/pages/dashboard/ui/views/student/StudentLogsView";
+import ParticipantTimelineView from "@/pages/dashboard/ui/views/student/ParticipantTimelineView";
 import InstructorStudentListView from "@/pages/dashboard/ui/views/instructor/InstructorStudentListView";
 import InstructorStatsView from "@/pages/dashboard/ui/views/instructor/InstructorStatsView";
 import InstructorClassesView from "@/pages/dashboard/ui/views/instructor/InstructorClassesView";
@@ -54,17 +55,20 @@ export const ROLE_SELECT_CONFIG = {
   ],
 };
 
-const STUDENT = [
-  UserRole.STUDENT,
-  UserRole.INSTRUCTOR,
-  UserRole.ADMIN,
-  UserRole.DEV,
-];
-const INSTRUCTOR = [UserRole.INSTRUCTOR, UserRole.ADMIN, UserRole.DEV];
+const STAFF = [UserRole.INSTRUCTOR, UserRole.ADMIN, UserRole.DEV];
 const ADMIN = [UserRole.ADMIN, UserRole.DEV];
 const DEV = [UserRole.DEV];
 
 export const sidebarItems: SideBarItem[] = [
+  {
+    id: "participant",
+    icon: FileText,
+    name: "Event Timeline",
+    title: "Event Timeline",
+    subheading: "My Dashboard",
+    roles: [UserRole.STUDENT],
+    dashboardView: ParticipantTimelineView,
+  },
   {
     id: "user-stats",
     icon: Activity,
@@ -73,7 +77,7 @@ export const sidebarItems: SideBarItem[] = [
     description:
       "View your learning progress, accuracy rates, and performance metrics.",
     subheading: "My Dashboard",
-    roles: STUDENT,
+    roles: STAFF,
     dashboardView: StudentStatsView,
   },
   {
@@ -84,7 +88,7 @@ export const sidebarItems: SideBarItem[] = [
     description:
       "Explore your class portfolio and access detailed course information.",
     subheading: "My Dashboard",
-    roles: STUDENT,
+    roles: STAFF,
     dashboardView: StudentClassesView,
   },
   {
@@ -95,7 +99,7 @@ export const sidebarItems: SideBarItem[] = [
     description:
       "Explore available learning opportunities and advance your academic goals.",
     subheading: "My Dashboard",
-    roles: STUDENT,
+    roles: STAFF,
     dashboardView: StudentRegisterClassView,
   },
   {
@@ -104,7 +108,7 @@ export const sidebarItems: SideBarItem[] = [
     name: "Logs",
     title: "Activity Details",
     subheading: "My Dashboard",
-    roles: STUDENT,
+    roles: STAFF,
     dashboardView: StudentLogsView,
   },
   // {

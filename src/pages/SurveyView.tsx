@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import SurveyPreview, {
   Participant,
@@ -24,10 +24,13 @@ function SurveyFlow({ surveyId, userId, studySlug, preview }: {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [alreadySubmitted, setAlreadySubmitted] = useState(false);
+  const [isPostSurvey, setIsPostSurvey] = useState(false);
   const [videoPage, setVideoPage] = useState<Survey | null>(null);
   const [showSuccess, setShowSuccess] = useState(false);
   const [continuing, setContinuing] = useState(false);
   const [continueError, setContinueError] = useState("");
+  const showDebrief = isPostSurvey && !preview;
+  const canContinueToStudy = studySlug && !isPostSurvey && !preview;
 
   useEffect(() => {
     if (!surveyId || (!userId && !preview)) {
@@ -36,7 +39,7 @@ function SurveyFlow({ surveyId, userId, studySlug, preview }: {
     }
     let cancelled = false;
     const load = (id: string): Promise<{
-      survey?: Survey; user?: Participant; alreadySubmitted?: boolean; error?: string;
+      survey?: Survey; user?: Participant; alreadySubmitted?: boolean; isPostSurvey?: boolean; error?: string;
     }> => preview
       ? getAdminSurvey(id)
       : getParticipantSurvey(id, userId!);
@@ -72,6 +75,7 @@ function SurveyFlow({ surveyId, userId, studySlug, preview }: {
           setSurvey(result.survey);
           setUser(result.user ?? null);
           setAlreadySubmitted(submitted);
+          setIsPostSurvey(result.isPostSurvey === true);
           setVideoPage(video);
         }
       } catch (error) {
@@ -85,7 +89,7 @@ function SurveyFlow({ surveyId, userId, studySlug, preview }: {
 
   const handleSuccess = () => {
     setShowSuccess(true);
-    if (studySlug && !preview) void continueToStudy();
+    if (canContinueToStudy) void continueToStudy();
   };
 
   const continueToStudy = async () => {
@@ -171,7 +175,7 @@ function SurveyFlow({ surveyId, userId, studySlug, preview }: {
     );
   }
 
-  if (!survey.is_active && !preview) {
+  if (!survey.is_active && !preview && !(showDebrief && alreadySubmitted)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Card className="max-w-md">
@@ -203,7 +207,24 @@ function SurveyFlow({ surveyId, userId, studySlug, preview }: {
                 ? "You have already submitted a response for this survey."
                 : "Thank you for completing the survey. Your response has been recorded."}
             </p>
-            {studySlug && !preview && (
+            {showDebrief && (
+              <section className="mt-6 space-y-3 border-t pt-6 text-left" aria-labelledby="study-debrief">
+                <h3 id="study-debrief" className="text-lg font-semibold">Study Debrief</h3>
+                <p className="text-muted-foreground">
+                  During the programming activity, CLOVER deliberately included some incorrect or
+                  misleading code suggestions. We call these suggestions “Attention Checks.”
+                  They help us understand how participants check and respond to AI-generated code.
+                </p>
+                <p className="text-muted-foreground">
+                  In your dashboard’s Event Timeline, you can review the suggestions you were shown.
+                  Attention Checks are marked “Yes” in the “Attention Check” column.
+                </p>
+                <Button asChild>
+                  <Link to={`/dashboard/participant?${new URLSearchParams({ surveyId: surveyId! })}`}>Open Dashboard</Link>
+                </Button>
+              </section>
+            )}
+            {canContinueToStudy && (
               <div className="mt-6 space-y-3">
                 {continueError && <p role="alert" className="text-destructive">{continueError}</p>}
                 <Button onClick={() => void continueToStudy()} disabled={continuing}>

@@ -64,7 +64,7 @@ export async function getCompletedSurvey(surveyId: string, userId: string): Prom
 }
 
 export function getParticipantSurvey(surveyId: string, userId: string) {
-  return get<{ survey: Survey; user: Participant; alreadySubmitted: boolean }>(
+  return get<{ survey: Survey; user: Participant; alreadySubmitted: boolean; isPostSurvey: boolean }>(
     `/survey/${encodeURIComponent(surveyId)}/participant?userId=${encodeURIComponent(userId)}`,
   );
 }
