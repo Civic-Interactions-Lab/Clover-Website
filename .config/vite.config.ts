@@ -20,6 +20,13 @@ const version = pkg.version;
 export default defineConfig({
   base: "/",
   root: ".",
+  build: {
+    rollupOptions: {
+      preserveEntrySignatures: "strict",
+      input: { index: "index.html", workbench: "src/workbenchAnalytics.ts" },
+      output: { entryFileNames: (chunk) => chunk.name === "workbench" ? "assets/clover-workbench.js" : "assets/[name]-[hash].js" },
+    },
+  },
   plugins: [
     react(),
     viteStaticCopy({

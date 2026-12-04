@@ -2,6 +2,7 @@ import "@testing-library/jest-dom";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import SurveyView from "@/pages/SurveyView";
+jest.mock("@/lib/browserAnalytics", () => ({ appendBrowserSession: jest.fn() }));
 import type { Survey, SurveyQuestion } from "@/api/surveys";
 import { introLink, parseYouTubeVideoId, videoQuestion } from "@/lib/surveyVideo";
 

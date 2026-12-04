@@ -1,4 +1,5 @@
 import { anonymousAuth, createStudyHandoff } from "@/api/auth";
+import { appendBrowserSession } from "@/lib/browserAnalytics";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -73,6 +74,7 @@ const AnonymousLoginView = () => {
     input.name = "handoffCode";
     input.value = handoff.handoffCode;
     form.append(input);
+    appendBrowserSession(form, data.session.user.id);
     document.body.append(form);
     form.submit();
   };
