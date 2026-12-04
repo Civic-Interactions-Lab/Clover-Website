@@ -11,8 +11,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import CustomSelect from "@/components/CustomSelect";
+import type { ParticipantTimelineEvent } from "@/api/logs";
 
 enum EventFilter {
   ALL = "All",
@@ -32,23 +33,36 @@ enum CorrectnessFilter {
   INCORRECT = "Incorrect",
 }
 
-interface SuggestionTableProps {
-  logItems: UserActivityLogItem[];
-  mode?: UserMode;
+type SuggestionTableProps = {
   defaultItemsPerPage?: number;
-  onRowClick?: (
-    logItem: UserActivityLogItem,
-    index: number,
-    allLogItems: UserActivityLogItem[],
-  ) => void;
-}
+} & (
+  | {
+      exposures?: never;
+      onExposureClick?: never;
+      logItems: UserActivityLogItem[];
+      mode?: UserMode;
+      onRowClick?: (
+        logItem: UserActivityLogItem,
+        index: number,
+        allLogItems: UserActivityLogItem[],
+      ) => void;
+    }
+  | {
+      exposures: ParticipantTimelineEvent[];
+      onExposureClick?: (id: string, trigger: HTMLButtonElement) => void;
+      logItems?: never;
+      onRowClick?: never;
+    }
+);
 
 export const SuggestionTable = ({
   logItems,
-  mode = UserMode.LINE_BY_LINE,
+  exposures,
   defaultItemsPerPage = 10,
   onRowClick,
+  onExposureClick,
 }: SuggestionTableProps) => {
+  const isExposureTable = exposures !== undefined;
   const [eventFilter, setEventFilter] = useState<EventFilter>(EventFilter.ALL);
   const [bugFilter, setBugFilter] = useState<BugFilter>(BugFilter.ALL);
   const [correctnessFilter, setCorrectnessFilter] = useState<CorrectnessFilter>(
@@ -70,7 +84,7 @@ export const SuggestionTable = ({
 
   // Filter data based on all filters
   const filteredLogItems = useMemo(() => {
-    return logItems.filter((logItem) => {
+    return (logItems ?? []).filter((logItem) => {
       const isAccept = isAcceptEvent(logItem.event);
       const isReject = REJECT_EVENTS.includes(logItem.event);
       const hasBug = logItem.hasBug || logItem.hasBug;
@@ -122,14 +136,26 @@ export const SuggestionTable = ({
     });
   }, [logItems, eventFilter, bugFilter, correctnessFilter, isAcceptEvent]);
 
+  const filteredExposures = useMemo(
+    () => (exposures ?? []).filter((entry) =>
+      (entry.event === undefined || entry.event === "SUGGESTION_SHOWN") && (
+        bugFilter === BugFilter.ALL ||
+        entry.attentionCheck === (bugFilter === BugFilter.HAS_BUG)
+      ),
+    ),
+    [exposures, bugFilter],
+  );
+  const resultCount = isExposureTable ? filteredExposures.length : filteredLogItems.length;
+
   // Calculate pagination
   const totalPages = Math.max(
     1,
-    Math.ceil(filteredLogItems.length / itemsPerPage),
+    Math.ceil(resultCount / itemsPerPage),
   );
   const startIndex = (currentPage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
   const currentItems = filteredLogItems.slice(startIndex, endIndex);
+  const currentExposures = filteredExposures.slice(startIndex, endIndex);
 
   // Reset to page 1 when filter or items per page changes
   useMemo(() => {
@@ -198,9 +224,9 @@ export const SuggestionTable = ({
   ];
 
   const bugFilterOptions = [
-    { value: BugFilter.ALL, label: "All" },
-    { value: BugFilter.HAS_BUG, label: "Has Bug" },
-    { value: BugFilter.NO_BUG, label: "No Bug" },
+    { value: BugFilter.ALL, label: isExposureTable ? "All suggestions" : "All" },
+    { value: BugFilter.HAS_BUG, label: isExposureTable ? "Attention Check" : "Has Bug" },
+    { value: BugFilter.NO_BUG, label: isExposureTable ? "Not an Attention Check" : "No Bug" },
   ];
 
   const correctnessFilterOptions = [
@@ -225,38 +251,44 @@ export const SuggestionTable = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
           <h3 className="font-semibold text-sm">Suggestions</h3>
           <div className="flex flex-wrap items-center gap-2">
-            <CustomSelect
-              value={eventFilter}
-              onValueChange={setEventFilter}
-              options={eventFilterOptions}
-              className="w-24"
-            />
+            {!isExposureTable && (
+              <CustomSelect
+                value={eventFilter}
+                onValueChange={setEventFilter}
+                options={eventFilterOptions}
+                className="w-24"
+              />
+            )}
             <CustomSelect
               value={bugFilter}
               onValueChange={setBugFilter}
               options={bugFilterOptions}
-              className="w-28"
+              className={isExposureTable ? "w-52" : "w-28"}
             />
-            <CustomSelect
-              value={correctnessFilter}
-              onValueChange={setCorrectnessFilter}
-              options={correctnessFilterOptions}
-              className="w-28"
-            />
+            {!isExposureTable && (
+              <CustomSelect
+                value={correctnessFilter}
+                onValueChange={setCorrectnessFilter}
+                options={correctnessFilterOptions}
+                className="w-28"
+              />
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-          <span>
-            Total: <strong>{stats.total}</strong>
-          </span>
-          <span>
-            Correct: <strong>{stats.correct}</strong>
-          </span>
-          <span>
-            Accuracy: <strong>{stats.accuracy}%</strong>
-          </span>
-        </div>
+        {!isExposureTable && (
+          <div className="flex items-center gap-4 text-sm text-muted-foreground">
+            <span>
+              Total: <strong>{stats.total}</strong>
+            </span>
+            <span>
+              Correct: <strong>{stats.correct}</strong>
+            </span>
+            <span>
+              Accuracy: <strong>{stats.accuracy}%</strong>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Pagination controls - Top */}
@@ -273,34 +305,74 @@ export const SuggestionTable = ({
 
         <div className="text-xs md:text-sm text-muted-foreground">
           <span>
-            Page {currentPage} of {totalPages} ({filteredLogItems.length} total{" "}
-            {filteredLogItems.length === 1 ? "result" : "results"})
+            Page {currentPage} of {totalPages} ({resultCount} total{" "}
+            {resultCount === 1 ? "result" : "results"})
           </span>
         </div>
       </div>
 
       {/* Table */}
       <div className="border rounded-md shadow-sm overflow-auto">
-        <Table>
+        <Table aria-label={isExposureTable ? "Suggestions shown" : "Suggestion decisions"}>
           <TableHeader className="bg-muted">
             <TableRow>
               <TableHead className="w-16 text-center">No.</TableHead>
-              <TableHead className="w-32 text-center">Date</TableHead>
-              <TableHead className="w-32 text-center">Decision</TableHead>
-              <TableHead className="w-32 text-center">Has Bug</TableHead>
-              <TableHead className="w-32 text-center">Result</TableHead>
+              <TableHead className="w-32 text-center">{isExposureTable ? "Time" : "Date"}</TableHead>
+              <TableHead className={isExposureTable ? "min-w-48" : "w-32 text-center"}>
+                {isExposureTable ? "Suggestion Shown" : "Decision"}
+              </TableHead>
+              <TableHead className="w-32 text-center">{isExposureTable ? "Attention Check" : "Has Bug"}</TableHead>
+              {!isExposureTable && <TableHead className="w-32 text-center">Result</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {currentItems.length === 0 ? (
+            {resultCount === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={5}
+                  colSpan={isExposureTable ? 4 : 5}
                   className="text-center py-8 text-muted-foreground"
                 >
                   No suggestions found matching the selected filters
                 </TableCell>
               </TableRow>
+            ) : isExposureTable ? (
+              currentExposures.map((entry, index) => (
+                <TableRow key={entry.id} className="text-center">
+                  <TableCell className="py-3">{startIndex + index + 1}</TableCell>
+                  <TableCell>{new Date(entry.timestamp).toLocaleString()}</TableCell>
+                  <TableCell className={`whitespace-pre-wrap break-all text-left ${onExposureClick ? "group relative hover:bg-muted/50" : ""}`}>
+                    <div className="flex items-center justify-between gap-3">
+                      <span>{entry.suggestion === null ? "Not recorded" : <code>{entry.suggestion}</code>}</span>
+                      {onExposureClick && (
+                        <span
+                          aria-hidden="true"
+                          className={buttonVariants({
+                            size: "sm",
+                            variant: "outline",
+                            className: "shrink-0 transition-opacity motion-reduce:transition-none [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+                          })}
+                        >
+                          Show Suggestion Details
+                        </span>
+                      )}
+                    </div>
+                    {onExposureClick && (
+                      <button
+                        type="button"
+                        className="absolute inset-0 w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        aria-haspopup="dialog"
+                        aria-label={`Suggestion Details for suggestion ${startIndex + index + 1}`}
+                        onClick={(event) => onExposureClick(entry.id, event.currentTarget)}
+                      />
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={entry.attentionCheck === null ? "outline" : entry.attentionCheck ? "destructive" : "default"}>
+                      {entry.attentionCheck === null ? "Not recorded" : entry.attentionCheck ? "Yes" : "No"}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))
             ) : (
               currentItems.map((logItem, index) => {
                 const isAccept = isAcceptEvent(logItem.event);
@@ -356,7 +428,7 @@ export const SuggestionTable = ({
       </div>
 
       {/* Pagination controls - Bottom */}
-      {filteredLogItems.length > 0 && (
+      {resultCount > 0 && (
         <div className="flex justify-center items-center space-x-2">
           <Button
             variant="outline"

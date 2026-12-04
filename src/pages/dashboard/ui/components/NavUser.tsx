@@ -13,20 +13,26 @@ import { useUser } from "@/context/UserContext";
 import { supabase } from "@/lib/supabaseClient.ts";
 import UserInfoItem from "@/components/UserInfoItem";
 import { LogOutIcon, User2Icon } from "lucide-react";
+import { toast } from "sonner";
 
 interface NavUserProps {
   isMobile: boolean;
+  showProfile: boolean;
 }
 
-function NavUser({ isMobile }: NavUserProps) {
+function NavUser({ isMobile, showProfile }: NavUserProps) {
   const { userData: user } = useUser();
   const navigate = useNavigate();
 
   if (!user) return null;
 
   const handleSignOut = async () => {
-    supabase.auth.signOut();
-    navigate("/");
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      toast.error("Could not log out. Please try again.");
+      return;
+    }
+    navigate("/", { replace: true });
   };
 
   return (
@@ -64,12 +70,16 @@ function NavUser({ isMobile }: NavUserProps) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => navigate("/profile")}>
-            Profile <User2Icon className="w-4 h-4 ml-auto" />
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
+        {showProfile && (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onClick={() => navigate("/profile")}>
+                Profile <User2Icon className="w-4 h-4 ml-auto" />
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem
           onClick={handleSignOut}
           className="text-red-600 dark:text-red-400"
