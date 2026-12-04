@@ -17,6 +17,7 @@ import {
 } from "chart.js";
 import { Survey, SurveyQuestion } from "./SurveyPreview";
 import { INTRO_LINK_ID, VIDEO_QUESTION_ID } from "@/lib/surveyVideo";
+import { LIKERT_NO_ANSWER_VALUE } from "@/lib/surveyLikert";
 
 ChartJS.register(
   ArcElement,
@@ -250,26 +251,36 @@ const SurveyResult = ({
 
   const renderLikertChart = (question: SurveyQuestion) => {
     const pts = question.points ?? 5;
+    const min = question.min ?? 1;
     const answers = getAllAnswers(responses, question.id);
-    const counts: Record<string, number> = {};
-    for (let i = 1; i <= pts; i++) counts[String(i)] = 0;
+    const scaleValues = Array.from({ length: pts }, (_, i) => String(min + i));
+    if (question.includeNoAnswer) scaleValues.push(LIKERT_NO_ANSWER_VALUE);
+    const counts: Record<string, number> = Object.fromEntries(
+      Array.from(new Set(scaleValues), (value) => [value, 0]),
+    );
     answers.forEach((a) => {
       if (a in counts) counts[a]++;
     });
 
-    const numericAnswers = answers.map(Number).filter((n) => !isNaN(n));
+    const numericAnswers = answers
+      .filter(
+        (answer) =>
+          !question.includeNoAnswer || answer !== LIKERT_NO_ANSWER_VALUE,
+      )
+      .map(Number)
+      .filter((value) => Number.isFinite(value));
     const avg =
       numericAnswers.length > 0
         ? (
             numericAnswers.reduce((a, b) => a + b, 0) / numericAnswers.length
           ).toFixed(2)
-        : 0;
+        : "—";
     const median =
       numericAnswers.length > 0
         ? numericAnswers.sort((a, b) => a - b)[
             Math.floor(numericAnswers.length / 2)
           ]
-        : 0;
+        : "—";
 
     return (
       <div className="space-y-4">
@@ -282,11 +293,19 @@ const SurveyResult = ({
           </div>
           <div className="text-center">
             <div className="text-2xl font-bold text-primary">{avg}</div>
-            <div className="text-sm text-muted-foreground">Average Rating</div>
+            <div className="text-sm text-muted-foreground">
+              {question.includeNoAnswer
+                ? "Average Rating (excludes -1)"
+                : "Average Rating"}
+            </div>
           </div>
           <div className="text-center">
             <div className="text-2xl font-bold text-primary">{median}</div>
-            <div className="text-sm text-muted-foreground">Median Rating</div>
+            <div className="text-sm text-muted-foreground">
+              {question.includeNoAnswer
+                ? "Median Rating (excludes -1)"
+                : "Median Rating"}
+            </div>
           </div>
         </div>
         <div className="h-64">

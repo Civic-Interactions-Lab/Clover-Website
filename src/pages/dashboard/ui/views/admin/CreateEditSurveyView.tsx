@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { getAdminSurvey, listAdminSurveys, updateAdminSurvey } from "@/api/surveys";
 import type { Survey, SurveyQuestion } from "@/api/surveys";
 import { getVideoQuestion, INTRO_LINK_ID, introLink, parseYouTubeVideoId, videoQuestion } from "@/lib/surveyVideo";
+import { DEFAULT_LIKERT_NO_ANSWER_LABEL, LIKERT_NO_ANSWER_VALUE } from "@/lib/surveyLikert";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,7 @@ const QUESTION_DEFAULTS: Record<QuestionType, Partial<SurveyQuestion>> = {
   long_text: {},
   likert: {
     points: 5,
+    min: 0,
     labels: ["Strongly Disagree", "", "", "", "Strongly Agree"],
   },
   rating: { min: 1, max: 10, step: 1 },
@@ -90,6 +92,14 @@ const QUESTION_DEFAULTS: Record<QuestionType, Partial<SurveyQuestion>> = {
   checkbox: { options: [] },
   nasa_tlx: { min: 0, max: 100, step: 5 },
 };
+
+function likertScaleConflictsWithNoAnswer(question: SurveyQuestion) {
+  if (question.type !== "likert" || !question.includeNoAnswer) return false;
+  const min = question.min ?? 1;
+  const max = min + (question.points ?? 5) - 1;
+  const noAnswerValue = Number(LIKERT_NO_ANSWER_VALUE);
+  return min <= noAnswerValue && max >= noAnswerValue;
+}
 
 function generateId() {
   // getRandomValues is available on the local HTTP dashboard.
@@ -116,6 +126,9 @@ function QuestionConfig({
 
   if (question.type === "likert") {
     const pts = question.points ?? 5;
+    const min = question.min ?? 1;
+    const max = min + pts - 1;
+    const includeNoAnswer = question.includeNoAnswer ?? false;
     const labels = question.labels ?? [];
     return (
       <div className="space-y-4">
@@ -147,6 +160,59 @@ function QuestionConfig({
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <Label htmlFor={`likert-min-${question.id}`} className="block text-sm font-medium mb-2">
+              First value
+            </Label>
+            <Input
+              id={`likert-min-${question.id}`}
+              type="number"
+              step={1}
+              value={min}
+              onChange={(e) =>
+                onChange({ ...question, min: Math.trunc(Number(e.target.value)) })
+              }
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              {pts}-point scale: {min}–{max}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 pt-6">
+            <Switch
+              id={`likert-no-answer-${question.id}`}
+              checked={includeNoAnswer}
+              onCheckedChange={(checked) =>
+                onChange({ ...question, includeNoAnswer: checked })
+              }
+            />
+            <Label
+              htmlFor={`likert-no-answer-${question.id}`}
+              className="text-sm cursor-pointer"
+            >
+              Include {LIKERT_NO_ANSWER_VALUE} option
+            </Label>
+          </div>
+          {includeNoAnswer && (
+            <div className="col-span-2">
+              <Label htmlFor={`likert-no-answer-label-${question.id}`} className="block text-sm font-medium mb-2">
+                {LIKERT_NO_ANSWER_VALUE} option label
+              </Label>
+              <Input
+                id={`likert-no-answer-label-${question.id}`}
+                value={question.noAnswerLabel ?? DEFAULT_LIKERT_NO_ANSWER_LABEL}
+                onChange={(e) =>
+                  onChange({ ...question, noAnswerLabel: e.target.value })
+                }
+              />
+            </div>
+          )}
+          {likertScaleConflictsWithNoAnswer(question) && (
+            <p role="alert" className="col-span-2 text-sm text-destructive">
+              The separate {LIKERT_NO_ANSWER_VALUE} option cannot also be part of the scale.
+            </p>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-4">
           {[
@@ -543,6 +609,12 @@ const CreateEditSurveyView = () => {
   const handleSave = useCallback(async () => {
     if (!surveyId) return;
     setSaveError("");
+    if (!videoPage && questions.some(likertScaleConflictsWithNoAnswer)) {
+      setSaveError(
+        `The separate ${LIKERT_NO_ANSWER_VALUE} option cannot also be part of a Likert scale.`,
+      );
+      return;
+    }
     const videoId = videoPage ? parseYouTubeVideoId(videoUrl) : undefined;
     if (videoPage && !videoId) {
       setSaveError("Enter a valid YouTube video link.");
