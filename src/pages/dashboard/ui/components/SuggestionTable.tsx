@@ -348,7 +348,7 @@ export const SuggestionTable = ({
                   <TableCell>{new Date(entry.timestamp).toLocaleString()}</TableCell>
                   <TableCell className={`whitespace-pre-wrap break-all text-left ${onExposureClick ? "group relative hover:bg-muted/50" : ""}`}>
                     <div className="flex items-center justify-between gap-3">
-                      <span>{entry.suggestion === null ? "Not recorded" : <code>{entry.suggestion}</code>}</span>
+                      <span>{entry.suggestion === null ? "Not recorded" : <code data-clover-replay-suggestion>{entry.suggestion}</code>}</span>
                       {onExposureClick && (
                         <span
                           aria-hidden="true"

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startParticipantReplay } from "@/lib/browserAnalytics";
 import { useSearchParams } from "react-router-dom";
 import { getParticipantTimeline, type ParticipantTimelineEvent } from "@/api/logs";
 import Loading from "@/components/Loading";
@@ -20,6 +21,10 @@ function Timeline({ surveyId }: { surveyId: string | null }) {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const openedBy = useRef<HTMLButtonElement | null>(null);
   const reportedList = useRef(false);
+
+  useLayoutEffect(() => {
+    if (accountId && !loading && !error) return startParticipantReplay(accountId);
+  }, [accountId, loading, error]);
 
   useEffect(() => {
     let cancelled = false;

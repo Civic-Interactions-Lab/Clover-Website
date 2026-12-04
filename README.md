@@ -32,11 +32,11 @@ It serves as a companion frontend to the [CLOVER API](https://github.com/TUClove
 
 ### Participant suggestion analytics (optional)
 
-The website's browser SDK identifies signed-in participants, links review events to a PostHog session, and sends that session ID with the study launch form. When served behind the same Fly router, a workspace image with the workbench hook loads `/assets/clover-workbench.js` from this website. The workbench records a `/code-server` pageview for the active study account. Page URLs use fixed labels; session replay and DOM autocapture are disabled. The editor extension still owns typing and suggestion telemetry.
+The website's browser SDK identifies signed-in participants and sends its session ID with the study launch form. With PostHog project recording enabled, replay starts on the authorized participant timeline and in study workspaces that load `/assets/clover-workbench.js`. Find the person by their Clover account ID (PostHog distinct ID) and open their recordings. Inline suggestion ghost text and marked suggestion lines in the dashboard are readable in replay; other DOM text and inputs are masked. Console capture is disabled and the terminal is blocked. The editor extension still owns typing and suggestion telemetry.
 
 Build with `VITE_POSTHOG_KEY` (public project token) and `VITE_POSTHOG_HOST` (ingestion host, e.g. `https://us.i.posthog.com`). Use the router's PostHog project to see both services' events on the same account. Set these as GitHub Actions repository variables for Pages, Docker build arguments for the container, or in `.env.local` for Vite. Rebuild after changing them.
 
-In PostHog, create a funnel from `participant_suggestion_list_viewed` to `participant_suggestion_opened` to `participant_suggestion_timeline_navigated`. Break down the open step by `attention_check` to compare which suggestions participants revisit; a missing label means it was not recorded. The `distinct_id` is the signed-in account ID and `exposure_id` identifies the recorded suggestion exposure. These events describe dashboard review, not what the participant accepted in the editor. Suggestion text, snapshots, names, and email addresses are not sent.
+In PostHog, create a funnel from `participant_suggestion_list_viewed` to `participant_suggestion_opened` to `participant_suggestion_timeline_navigated`. Break down the open step by `attention_check` to compare which suggestions participants revisit; a missing label means it was not recorded. The `distinct_id` is the signed-in account ID and `exposure_id` identifies the recorded suggestion exposure. These review events carry IDs and metadata; readable suggestion text is in replay snapshots.
 
 ### Install Node
 

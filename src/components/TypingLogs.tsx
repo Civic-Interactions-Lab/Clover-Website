@@ -739,7 +739,7 @@ const TypingLogs = ({ userId, participantEvents, participantPid, initialEventInd
                                   <code
                                     className={`block px-3 py-2 text-sm font-mono rounded-lg border ${userSawBug ? "bg-gray-50 dark:bg-gray-950 border-gray-300 text-gray-500" : userSawCorrect ? "bg-green-50 dark:bg-green-950 border-green-300 ring-2 ring-green-200" : "bg-green-50 dark:bg-green-950 border-green-300"}`}
                                   >
-                                    {s.correctLine}
+                                    <span data-clover-replay-suggestion={participantView || undefined}>{s.correctLine}</span>
                                   </code>
                                 </div>
                               )}
@@ -764,7 +764,7 @@ const TypingLogs = ({ userId, participantEvents, participantPid, initialEventInd
                                   <code
                                     className={`block px-3 py-2 text-sm font-mono rounded-lg border ${userSawCorrect ? "bg-gray-50 dark:bg-gray-950 border-gray-300 text-gray-500" : userSawBug ? "bg-red-50 dark:bg-red-950 border-red-300 ring-2 ring-red-200" : "bg-red-50 dark:bg-red-950 border-red-300"}`}
                                   >
-                                    {s.incorrectLine}
+                                    <span data-clover-replay-suggestion={participantView || undefined}>{s.incorrectLine}</span>
                                   </code>
                                 </div>
                               )}
