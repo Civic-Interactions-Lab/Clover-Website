@@ -13,6 +13,10 @@ import { CheckCircle } from "lucide-react";
 import { submitParticipantSurvey } from "@/api/surveys";
 import { toast } from "sonner";
 import { INTRO_LINK_ID, VIDEO_QUESTION_ID } from "@/lib/surveyVideo";
+import {
+  DEFAULT_LIKERT_NO_ANSWER_LABEL,
+  LIKERT_NO_ANSWER_VALUE,
+} from "@/lib/surveyLikert";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -34,6 +38,8 @@ export interface SurveyQuestion {
   min?: number;
   max?: number;
   step?: number;
+  includeNoAnswer?: boolean;
+  noAnswerLabel?: string;
 }
 
 export interface Survey {
@@ -112,42 +118,73 @@ function QuestionField({
 
   if (question.type === "likert") {
     const pts = question.points ?? 5;
+    const min = question.min ?? 1;
     const labels = question.labels ?? [];
+    const noAnswerLabel =
+      question.noAnswerLabel || DEFAULT_LIKERT_NO_ANSWER_LABEL;
     return (
-      <div className="flex justify-center items-center gap-6">
-        {labels[0] && (
-          <span className="text-sm text-muted-foreground text-right max-w-[100px]">
-            {labels[0]}
-          </span>
-        )}
-        <div className="flex items-center gap-4">
-          {Array.from({ length: pts }, (_, i) => {
-            const v = String(i + 1);
-            const selected = value === v;
-            return (
-              <div key={i} className="flex flex-col items-center gap-1">
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => !disabled && onChange(v)}
-                  className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-sm font-medium transition-colors ${
-                    selected
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : error
-                        ? "border-red-400 hover:border-ring cursor-pointer"
-                        : "border-border hover:border-ring cursor-pointer"
-                  } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
-                >
-                  {v}
-                </button>
-              </div>
-            );
-          })}
+      <div className="space-y-3">
+        <div className="flex justify-center items-center gap-6">
+          {labels[0] && (
+            <span className="text-sm text-muted-foreground text-right max-w-[100px]">
+              {labels[0]}
+            </span>
+          )}
+          <div className="flex items-center gap-4">
+            {Array.from({ length: pts }, (_, i) => {
+              const v = String(min + i);
+              const selected = value === v;
+              return (
+                <div key={i} className="flex flex-col items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={selected}
+                    onClick={() => !disabled && onChange(v)}
+                    className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-sm font-medium transition-colors ${
+                      selected
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : error
+                          ? "border-red-400 hover:border-ring cursor-pointer"
+                          : "border-border hover:border-ring cursor-pointer"
+                    } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
+                  >
+                    {v}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {labels[pts - 1] && (
+            <span className="text-sm text-muted-foreground max-w-[100px]">
+              {labels[pts - 1]}
+            </span>
+          )}
         </div>
-        {labels[pts - 1] && (
-          <span className="text-sm text-muted-foreground max-w-[100px]">
-            {labels[pts - 1]}
-          </span>
+        {question.includeNoAnswer && (
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={`${LIKERT_NO_ANSWER_VALUE}: ${noAnswerLabel}`}
+              aria-pressed={value === LIKERT_NO_ANSWER_VALUE}
+              onClick={() =>
+                !disabled && onChange(LIKERT_NO_ANSWER_VALUE)
+              }
+              className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-sm font-medium transition-colors ${
+                value === LIKERT_NO_ANSWER_VALUE
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : error
+                    ? "border-red-400 hover:border-ring cursor-pointer"
+                    : "border-border hover:border-ring cursor-pointer"
+              } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
+            >
+              {LIKERT_NO_ANSWER_VALUE}
+            </button>
+            <span className="text-sm text-muted-foreground">
+              {noAnswerLabel}
+            </span>
+          </div>
         )}
       </div>
     );
