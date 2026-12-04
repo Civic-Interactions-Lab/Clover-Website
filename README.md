@@ -30,6 +30,12 @@ It serves as a companion frontend to the [CLOVER API](https://github.com/TUClove
 
 ## Getting Started
 
+### Participant suggestion analytics (optional)
+
+Build with `VITE_POSTHOG_KEY` (public project token) and `VITE_POSTHOG_HOST` (ingestion host, e.g. `https://us.i.posthog.com`). Use the router's PostHog project to see both services' events on the same account. Set these as GitHub Actions repository variables for Pages, Docker build arguments for the container, or in `.env.local` for Vite. Rebuild after changing them.
+
+In PostHog, create a funnel from `participant_suggestion_list_viewed` to `participant_suggestion_opened` to `participant_suggestion_timeline_navigated`. Break down the open step by `attention_check` to compare which suggestions participants revisit; a missing label means it was not recorded. The `distinct_id` is the signed-in account ID and `exposure_id` identifies the recorded suggestion exposure. These events describe dashboard review, not what the participant accepted in the editor. Suggestion text, snapshots, names, and email addresses are not sent.
+
 ### Install Node
 
 Installation instructions for NodeJS can be found [here](https://nodejs.org/en/download)
