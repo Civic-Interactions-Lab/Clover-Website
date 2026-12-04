@@ -7,7 +7,6 @@ let initialized = false;
 let page = "/website";
 let lastView = "";
 let replayAccount: string | undefined;
-const suggestionText = "[data-clover-replay-suggestion], .monaco-editor .ghost-text, .monaco-editor .ghost-text-decoration, .monaco-editor .ghost-text-decoration-preview";
 
 // Only send fields used for sessions, account linkage, and explicit review actions.
 // SDK defaults can otherwise include survey URLs, referrers and editor file names.
@@ -24,14 +23,13 @@ function client() {
       disable_session_recording: true, disable_surveys: true, advanced_disable_feature_flags: true,
       enable_recording_console_log: false,
       session_recording: {
-        maskAllInputs: true, recordHeaders: false, recordBody: false,
+        maskAllInputs: false, maskInputOptions: { password: true }, recordHeaders: false, recordBody: false,
         // The recorder also calls this for its document URL (a name-only entry).
         maskCapturedNetworkRequestFn: (entry) => Object.keys(entry).length === 1 && entry.name === location.href.split("#")[0]
           ? { ...entry, name: location.origin + page } : null,
-        blockSelector: "script, meta, iframe, canvas, input[type=hidden], input[type=file], .terminal-instance, .xterm, .ph-no-capture",
-        maskTextSelector: "*",
-        maskTextFn: (text, element) => element?.closest(suggestionText) ? text : text.replace(/\S/g, "*"),
-        maskAttributeFn: (name, value) => ["class", "style", "width", "height"].includes(name) ? value : "",
+        // Exclude non-visual bootstrap data. Block password elements as well as masking their values.
+        blockSelector: "script, meta, input[type=hidden], input[type=password], [autocomplete~=current-password], [autocomplete~=new-password]",
+        maskAttributeFn: (name, value) => ["class", "style", "width", "height", "type", "value", "placeholder", "title", "role", "aria-label"].includes(name) ? value : "",
       },
       disable_external_dependency_loading: true, capture_performance: false,
       save_referrer: false, save_campaign_params: false,
