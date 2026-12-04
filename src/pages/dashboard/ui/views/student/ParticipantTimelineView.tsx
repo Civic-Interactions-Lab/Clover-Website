@@ -5,6 +5,7 @@ import Loading from "@/components/Loading";
 import TypingLogs from "@/components/TypingLogs";
 import { useUser } from "@/context/UserContext";
 import SuggestionTable from "@/pages/dashboard/ui/components/SuggestionTable";
+import UserDataViewer from "@/pages/dashboard/ui/components/UserDataViewer";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 function Timeline({ surveyId }: { surveyId: string | null }) {
@@ -59,6 +60,7 @@ function Timeline({ surveyId }: { surveyId: string | null }) {
         <p>Attention Checks are marked “Yes” in the “Attention Check” column.</p>
         <p>Select any suggestion to open <strong>Suggestion Details</strong> and review it in context.</p>
       </section>
+      {userData && <UserDataViewer mode="participant" user={userData} />}
       <SuggestionTable
         exposures={events}
         onExposureClick={(id, trigger) => {
