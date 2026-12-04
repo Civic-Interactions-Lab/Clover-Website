@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { createStudyHandoff } from "@/api/auth";
 import { getAdminSurvey, getParticipantSurvey, submitParticipantSurvey } from "@/api/surveys";
 import SurveyView from "@/pages/SurveyView";
+jest.mock("@/lib/browserAnalytics", () => ({ appendBrowserSession: jest.fn() }));
 
 jest.mock("@/api/auth", () => ({ createStudyHandoff: jest.fn() }));
 jest.mock("@/api/surveys", () => ({

@@ -1,21 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startParticipantReplay } from "@/lib/browserAnalytics";
 import { useSearchParams } from "react-router-dom";
 import { getParticipantTimeline, type ParticipantTimelineEvent } from "@/api/logs";
 import Loading from "@/components/Loading";
 import TypingLogs from "@/components/TypingLogs";
 import { useUser } from "@/context/UserContext";
+import { UserRole } from "@/types/user";
+import { captureReview } from "@/lib/suggestionAnalytics";
 import SuggestionTable from "@/pages/dashboard/ui/components/SuggestionTable";
 import UserDataViewer from "@/pages/dashboard/ui/components/UserDataViewer";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 function Timeline({ surveyId }: { surveyId: string | null }) {
   const { userData } = useUser();
+  const accountId = userData?.role === UserRole.STUDENT ? userData.id : undefined;
   const [events, setEvents] = useState<ParticipantTimelineEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const openedBy = useRef<HTMLButtonElement | null>(null);
+  const reportedList = useRef(false);
+
+  useLayoutEffect(() => {
+    if (accountId && !loading && !error) return startParticipantReplay(accountId);
+  }, [accountId, loading, error]);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,6 +53,13 @@ function Timeline({ surveyId }: { surveyId: string | null }) {
     return () => { cancelled = true; };
   }, [surveyId, reload]);
 
+  useEffect(() => {
+    if (!loading && !error && accountId && !reportedList.current) {
+      reportedList.current = true;
+      captureReview(accountId, { event: "participant_suggestion_list_viewed" });
+    }
+  }, [loading, error, accountId]);
+
   if (loading) return <Loading text="Loading your timeline…" />;
   if (error) return <p role="alert" className="text-muted-foreground">{error}</p>;
 
@@ -63,13 +79,19 @@ function Timeline({ surveyId }: { surveyId: string | null }) {
       {userData && <UserDataViewer mode="participant" user={userData} />}
       <SuggestionTable
         exposures={events}
+        onExposureFilter={(filter) => captureReview(accountId, { event: "participant_suggestion_filter_changed", filter })}
         onExposureClick={(id, trigger) => {
+          const exposure = events.find((entry) => entry.id === id);
+          if (exposure) captureReview(accountId, { event: "participant_suggestion_opened", exposure_id: id, attention_check: exposure.attentionCheck ?? null });
           openedBy.current = trigger;
           setSelectedEventId(id);
         }}
       />
       <Dialog open={selectedEventIndex >= 0} onOpenChange={(open) => {
-        if (!open) setSelectedEventId(null);
+        if (!open && selectedEventId !== null) {
+          captureReview(accountId, { event: "participant_suggestion_closed", exposure_id: selectedEventId });
+          setSelectedEventId(null);
+        }
       }}>
         <DialogContent
           className="max-h-[90dvh] w-[92vw] max-w-5xl overflow-y-auto pt-10"
@@ -88,6 +110,7 @@ function Timeline({ surveyId }: { surveyId: string | null }) {
               participantEvents={events}
               participantPid={userData?.pid}
               initialEventIndex={selectedEventIndex}
+              onStep={(direction) => captureReview(accountId, { event: "participant_suggestion_timeline_navigated", exposure_id: selectedEventId, direction })}
               onReload={() => setReload((value) => value + 1)}
             />
           )}

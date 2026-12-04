@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { appendBrowserSession } from "@/lib/browserAnalytics";
 import { Link, useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import SurveyPreview, {
@@ -117,6 +118,7 @@ function SurveyFlow({ surveyId, userId, studySlug, preview }: {
       input.name = "handoffCode";
       input.value = handoff.handoffCode;
       form.append(input);
+      appendBrowserSession(form, data.session.user.id);
       document.body.append(form);
       form.submit();
     } catch (error) {

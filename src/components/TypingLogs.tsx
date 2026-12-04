@@ -59,10 +59,11 @@ type TimelineEvent = {
 };
 
 type TypingLogsProps =
-  | { userId: string; participantEvents?: never; participantPid?: never; initialEventIndex?: never; onReload?: never }
+  | { userId: string; participantEvents?: never; participantPid?: never; initialEventIndex?: never; onReload?: never; onStep?: never }
   | {
       userId?: never;
       participantEvents: ParticipantTimelineEvent[];
+      onStep?: (direction: "forward" | "backward") => void;
       participantPid?: string;
       initialEventIndex?: number;
       onReload: () => void;
@@ -117,7 +118,7 @@ const matchesJumpEvent = (entry: TimelineEvent, eventType: string) =>
       entry.suggestionData?.shownBug === true
     : entry.event === eventType;
 
-const TypingLogs = ({ userId, participantEvents, participantPid, initialEventIndex = 0, onReload }: TypingLogsProps) => {
+const TypingLogs = ({ userId, participantEvents, participantPid, initialEventIndex = 0, onReload, onStep }: TypingLogsProps) => {
   const participantView = participantEvents !== undefined;
   const [staffTimeline, setStaffTimeline] = useState<TimelineEvent[]>([]);
   const timeline = useMemo<TimelineEvent[]>(
@@ -278,27 +279,27 @@ const TypingLogs = ({ userId, participantEvents, participantPid, initialEventInd
     return `+${(diffMs / 3600000).toFixed(1)}h`;
   };
 
-  const goToNextLog = () => {
-    if (currentLogIndex < timeline.length - 1)
-      setCurrentLogIndex(currentLogIndex + 1);
+  const moveTo = (index: number) => {
+    if (index < 0 || index >= timeline.length || index === currentLogIndex) return;
+    setCurrentLogIndex(index);
+    onStep?.(index > currentLogIndex ? "forward" : "backward");
   };
-  const goToPreviousLog = () => {
-    if (currentLogIndex > 0) setCurrentLogIndex(currentLogIndex - 1);
-  };
-  const goToFirstLog = () => setCurrentLogIndex(0);
-  const goToLastLog = () => setCurrentLogIndex(timeline.length - 1);
+  const goToNextLog = () => moveTo(currentLogIndex + 1);
+  const goToPreviousLog = () => moveTo(currentLogIndex - 1);
+  const goToFirstLog = () => moveTo(0);
+  const goToLastLog = () => moveTo(timeline.length - 1);
 
   const goToNextEventOfType = (eventType: string) => {
     const idx = timeline.findIndex(
       (e, i) => i > currentLogIndex && matchesJumpEvent(e, eventType),
     );
-    if (idx !== -1) setCurrentLogIndex(idx);
+    if (idx !== -1) moveTo(idx);
   };
 
   const goToPreviousEventOfType = (eventType: string) => {
     for (let i = currentLogIndex - 1; i >= 0; i--) {
       if (matchesJumpEvent(timeline[i], eventType)) {
-        setCurrentLogIndex(i);
+        moveTo(i);
         return;
       }
     }
@@ -738,7 +739,7 @@ const TypingLogs = ({ userId, participantEvents, participantPid, initialEventInd
                                   <code
                                     className={`block px-3 py-2 text-sm font-mono rounded-lg border ${userSawBug ? "bg-gray-50 dark:bg-gray-950 border-gray-300 text-gray-500" : userSawCorrect ? "bg-green-50 dark:bg-green-950 border-green-300 ring-2 ring-green-200" : "bg-green-50 dark:bg-green-950 border-green-300"}`}
                                   >
-                                    {s.correctLine}
+                                    <span data-clover-replay-suggestion={participantView || undefined}>{s.correctLine}</span>
                                   </code>
                                 </div>
                               )}
@@ -763,7 +764,7 @@ const TypingLogs = ({ userId, participantEvents, participantPid, initialEventInd
                                   <code
                                     className={`block px-3 py-2 text-sm font-mono rounded-lg border ${userSawCorrect ? "bg-gray-50 dark:bg-gray-950 border-gray-300 text-gray-500" : userSawBug ? "bg-red-50 dark:bg-red-950 border-red-300 ring-2 ring-red-200" : "bg-red-50 dark:bg-red-950 border-red-300"}`}
                                   >
-                                    {s.incorrectLine}
+                                    <span data-clover-replay-suggestion={participantView || undefined}>{s.incorrectLine}</span>
                                   </code>
                                 </div>
                               )}
