@@ -94,13 +94,11 @@ export async function getUserDiffsByTime(
   endTime: string
 ): Promise<{ data?: UserDiffsResponse; error?: string }> {
   try {
-    const url = new URL(`${LOG_ENDPOINT}/diffs/${userId}`);
     const queryParams = new URLSearchParams({
       start: startTime,
       end: endTime,
     });
-    url.search = queryParams.toString();
-    const response = await apiFetch(url, {
+    const response = await apiFetch(`${LOG_ENDPOINT}/diffs/${userId}?${queryParams}`, {
       method: "GET",
       headers: { "Content-Type": "application/json" },
     });

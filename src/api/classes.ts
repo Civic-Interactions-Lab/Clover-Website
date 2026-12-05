@@ -120,12 +120,8 @@ export const getClassesByInstructor = async (
   includeStudents: boolean = false,
 ): Promise<{ data?: ClassData[]; error?: string }> => {
   try {
-    const url = new URL(`${CLASS_ENDPOINT}/instructor/${instructorId}`);
-    if (includeStudents) {
-      url.searchParams.append("includeStudents", "true");
-    }
-
-    const response = await apiFetch(url.toString());
+    const query = includeStudents ? "?includeStudents=true" : "";
+    const response = await apiFetch(`${CLASS_ENDPOINT}/instructor/${instructorId}${query}`);
 
     const data = await response.json();
 
