@@ -1,0 +1,50 @@
+name: Deploy Website to Fly.io
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fly-clover-website-study
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: fly-production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200
+        with:
+          version: '0.5.16'
+      - name: Deploy Website
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_ANONYMOUS_SHARED_PASSWORD: ${{ secrets.VITE_ANONYMOUS_SHARED_PASSWORD }}
+          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
+        run: |
+          for name in FLY_API_TOKEN VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_ANONYMOUS_SHARED_PASSWORD VITE_POSTHOG_KEY VITE_POSTHOG_HOST; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing fly-production secret: $name"
+              exit 1
+            fi
+          done
+          flyctl deploy --remote-only --image-label "sha-${GITHUB_SHA}" \
+            --build-arg "SUPABASE_URL=${VITE_SUPABASE_URL}" \
+            --build-arg "SUPABASE_KEY=${VITE_SUPABASE_ANON_KEY}" \
+            --build-arg "ANONYMOUS_SHARED_PASSWORD=${VITE_ANONYMOUS_SHARED_PASSWORD}" \
+            --build-arg 'BASE_URL=/api/v2' \
+            --build-arg 'VITE_SITE_URL=https://clovercode.space' \
+            --build-arg "VITE_POSTHOG_KEY=${VITE_POSTHOG_KEY}" \
+            --build-arg "VITE_POSTHOG_HOST=${VITE_POSTHOG_HOST}"
+      - name: Check Website health
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 --output /dev/null https://clover-website-study.fly.dev/dashboard/participant
