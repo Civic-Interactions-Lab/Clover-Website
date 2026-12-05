@@ -134,13 +134,13 @@ export async function getAllUsers(params: UsersPaginationParams = {}): Promise<{
   error?: string;
 }> {
   try {
-    const url = new URL(`${USER_ENDPOINT}/`);
+    const queryParams = new URLSearchParams();
+    if (params.page) queryParams.set("page", params.page.toString());
+    if (params.limit) queryParams.set("limit", params.limit.toString());
+    if (params.search) queryParams.set("search", params.search);
+    const query = queryParams.toString();
 
-    if (params.page) url.searchParams.append("page", params.page.toString());
-    if (params.limit) url.searchParams.append("limit", params.limit.toString());
-    if (params.search) url.searchParams.append("search", params.search);
-
-    const response = await apiFetch(url.toString(), {
+    const response = await apiFetch(`${USER_ENDPOINT}/${query ? `?${query}` : ""}`, {
       method: "GET",
       headers: { "Content-Type": "application/json" },
     });
