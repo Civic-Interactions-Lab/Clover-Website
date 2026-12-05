@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, VenetianMask } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient.ts";
 import { AUTH_ENDPOINT } from "@/api/endpoints";
@@ -18,6 +18,8 @@ export const LoginForm = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const studySlug = params.get("studySlug");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -62,7 +64,7 @@ export const LoginForm = () => {
   };
 
   return (
-    <Card className="p-8 w-96">
+    <Card className="w-full max-w-sm p-8">
       <h2 className="text-2xl font-bold text-center mb-6">Log In to CLOVER</h2>
       {error && <p className="text-red-500 text-sm text-center">{error}</p>}
 
@@ -116,7 +118,7 @@ export const LoginForm = () => {
       </Button>
 
       <Button
-        onClick={() => navigate("/anonymous")}
+        onClick={() => navigate(studySlug ? `/anonymous?${new URLSearchParams({ studySlug })}` : "/anonymous")}
         variant="outline"
         className="mt-4 text-md w-full py-5"
       >

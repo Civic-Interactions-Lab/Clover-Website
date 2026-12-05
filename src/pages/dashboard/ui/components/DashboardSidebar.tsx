@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { UserRole } from "@/types/user";
 import { ROLE_SELECT_CONFIG, SideBarItem } from "@/constants/sidebarConfigs";
 import { Label } from "@/components/ui/label";
@@ -46,13 +46,10 @@ const DashboardSidebar = ({
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebar();
 
-  const visibleItems = sidebarItems.filter((item) =>
-    item.roles.includes(effectiveRole)
-  );
-
   const selectableRoles = ROLE_SELECT_CONFIG[userRole];
+  const participantView = effectiveRole === UserRole.STUDENT;
 
-  const groupedItems = visibleItems.reduce<Record<string, typeof sidebarItems>>(
+  const groupedItems = sidebarItems.reduce<Record<string, typeof sidebarItems>>(
     (groups, item) => {
       const group = item.subheading || "Other";
       if (!groups[group]) groups[group] = [];
@@ -74,11 +71,15 @@ const DashboardSidebar = ({
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild className="!p-1 !m-1.5">
-              <a href="/home">
-                <CloverLogo />
-              </a>
-            </SidebarMenuButton>
+            {participantView ? (
+              <CloverLogo className="m-1.5 p-1" />
+            ) : (
+              <SidebarMenuButton asChild className="!p-1 !m-1.5">
+                <Link to="/home">
+                  <CloverLogo />
+                </Link>
+              </SidebarMenuButton>
+            )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
@@ -106,7 +107,7 @@ const DashboardSidebar = ({
         ))}
       </SidebarContent>
       <SidebarFooter className="pb-4">
-        {onRoleChange && (
+        {selectableRoles.length > 1 && (
           <div className="space-y-1">
             <Label className="text-xs font-semibold text-muted-foreground px-1.5">
               Viewing as
@@ -129,36 +130,38 @@ const DashboardSidebar = ({
           </div>
         )}
 
-        <SidebarGroup className="mb-2">
-          <SidebarGroupLabel>Actions</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => navigate("/download")}
-                  className="w-full text-left"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>Download</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() =>
-                    window.open(
-                      "https://civic-interactions-lab.github.io/clover/",
-                      "_blank"
-                    )
-                  }
-                  className="w-full text-left"
-                >
-                  <FileQuestion className="h-4 w-4" />
-                  <span>Docs</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {!participantView && (
+          <SidebarGroup className="mb-2">
+            <SidebarGroupLabel>Actions</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() => navigate("/download")}
+                    className="w-full text-left"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Download</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() =>
+                      window.open(
+                        "https://civic-interactions-lab.github.io/clover/",
+                        "_blank"
+                      )
+                    }
+                    className="w-full text-left"
+                  >
+                    <FileQuestion className="h-4 w-4" />
+                    <span>Docs</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
         <SidebarMenu>
           <SidebarMenuItem>
@@ -167,7 +170,7 @@ const DashboardSidebar = ({
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground space-x-1"
               asChild
             >
-              <NavUser isMobile={isMobile} />
+              <NavUser isMobile={isMobile} showProfile={!participantView} />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

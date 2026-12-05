@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { supabase } from "@/lib/supabaseClient.ts";
+import { createAdminSurvey } from "@/api/surveys";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { parseYouTubeVideoId, videoQuestion } from "@/lib/surveyVideo";
 
 interface Props {
   open: boolean;
@@ -27,6 +28,7 @@ const NewSurveyDialog = ({ open, onOpenChange, onSurveyCreated }: Props) => {
     is_active: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [videoUrl, setVideoUrl] = useState("");
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -41,6 +43,10 @@ const NewSurveyDialog = ({ open, onOpenChange, onSurveyCreated }: Props) => {
       newErrors.description = "Description too long (max 1000 characters)";
     }
 
+    if (videoUrl.trim() && !parseYouTubeVideoId(videoUrl)) {
+      newErrors.videoUrl = "Enter a valid YouTube video link.";
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -52,33 +58,19 @@ const NewSurveyDialog = ({ open, onOpenChange, onSurveyCreated }: Props) => {
 
     try {
       setIsCreating(true);
+      const videoId = parseYouTubeVideoId(videoUrl);
 
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-      if (userError || !user) {
-        console.error("Authentication required to create survey");
-        return;
-      }
-
-      const { data: surveyData, error } = await supabase
-        .from("surveys")
-        .insert([
-          {
-            title: formData.title.trim(),
-            description: formData.description.trim() || null,
-            is_active: formData.is_active,
-            questions: [],
-          },
-        ])
-        .select()
-        .single();
-
-      if (error) throw error;
+      const { survey, error } = await createAdminSurvey({
+        title: formData.title.trim(),
+        description: formData.description.trim() || null,
+        is_active: formData.is_active,
+        questions: videoId ? [videoQuestion(videoId)] : [],
+      });
+      if (error) throw new Error(error);
+      if (!survey) throw new Error("The API did not return the created survey.");
 
       onOpenChange(false);
-      onSurveyCreated?.(surveyData.id);
+      onSurveyCreated?.(survey.id);
       resetForm();
     } catch (error: any) {
       console.error("Error creating survey:", error);
@@ -90,6 +82,7 @@ const NewSurveyDialog = ({ open, onOpenChange, onSurveyCreated }: Props) => {
 
   const resetForm = () => {
     setFormData({ title: "", description: "", is_active: false });
+    setVideoUrl("");
     setErrors({});
   };
 
@@ -146,6 +139,24 @@ const NewSurveyDialog = ({ open, onOpenChange, onSurveyCreated }: Props) => {
             {errors.description && (
               <p className="text-sm text-red-600">{errors.description}</p>
             )}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="new-survey-youtube">YouTube video link (optional)</Label>
+            <Input
+              id="new-survey-youtube"
+              value={videoUrl}
+              onChange={(e) => {
+                setVideoUrl(e.target.value);
+                setErrors((prev) => ({ ...prev, videoUrl: "" }));
+              }}
+              placeholder="https://www.youtube.com/watch?v=…"
+              disabled={isCreating}
+            />
+            <p className="text-sm text-muted-foreground">
+              Add a link to create a video-only page you can attach to a pre-survey.
+            </p>
+            {errors.videoUrl && <p role="alert" className="text-sm text-destructive">{errors.videoUrl}</p>}
           </div>
 
           <div className="flex items-center justify-between rounded-lg border p-3">

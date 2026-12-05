@@ -1,6 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { supabase } from "@/lib/supabaseClient.ts";
+import { getAdminSurvey, listAdminSurveys, updateAdminSurvey } from "@/api/surveys";
+import type { Survey, SurveyQuestion } from "@/api/surveys";
+import { getVideoQuestion, INTRO_LINK_ID, introLink, parseYouTubeVideoId, videoQuestion } from "@/lib/surveyVideo";
+import { DEFAULT_LIKERT_NO_ANSWER_LABEL, LIKERT_NO_ANSWER_VALUE } from "@/lib/surveyLikert";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -53,7 +56,7 @@ const QUESTION_TYPES = [
   "nasa_tlx",
 ] as const;
 
-type QuestionType = (typeof QUESTION_TYPES)[number];
+type QuestionType = SurveyQuestion["type"];
 
 const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   text: "Short answer",
@@ -76,24 +79,12 @@ const NASA_TLX_DIMENSIONS = [
   "Frustration",
 ] as const;
 
-interface SurveyQuestion {
-  id: string;
-  type: QuestionType;
-  prompt: string;
-  required: boolean;
-  options?: string[];
-  points?: number;
-  labels?: string[];
-  min?: number;
-  max?: number;
-  step?: number;
-}
-
 const QUESTION_DEFAULTS: Record<QuestionType, Partial<SurveyQuestion>> = {
   text: {},
   long_text: {},
   likert: {
     points: 5,
+    min: 0,
     labels: ["Strongly Disagree", "", "", "", "Strongly Agree"],
   },
   rating: { min: 1, max: 10, step: 1 },
@@ -102,8 +93,17 @@ const QUESTION_DEFAULTS: Record<QuestionType, Partial<SurveyQuestion>> = {
   nasa_tlx: { min: 0, max: 100, step: 5 },
 };
 
+function likertScaleConflictsWithNoAnswer(question: SurveyQuestion) {
+  if (question.type !== "likert" || !question.includeNoAnswer) return false;
+  const min = question.min ?? 1;
+  const max = min + (question.points ?? 5) - 1;
+  const noAnswerValue = Number(LIKERT_NO_ANSWER_VALUE);
+  return min <= noAnswerValue && max >= noAnswerValue;
+}
+
 function generateId() {
-  return crypto.randomUUID().slice(0, 8);
+  // getRandomValues is available on the local HTTP dashboard.
+  return Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 // ── Question config ───────────────────────────────────────────────────────────
@@ -126,6 +126,9 @@ function QuestionConfig({
 
   if (question.type === "likert") {
     const pts = question.points ?? 5;
+    const min = question.min ?? 1;
+    const max = min + pts - 1;
+    const includeNoAnswer = question.includeNoAnswer ?? false;
     const labels = question.labels ?? [];
     return (
       <div className="space-y-4">
@@ -157,6 +160,59 @@ function QuestionConfig({
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <Label htmlFor={`likert-min-${question.id}`} className="block text-sm font-medium mb-2">
+              First value
+            </Label>
+            <Input
+              id={`likert-min-${question.id}`}
+              type="number"
+              step={1}
+              value={min}
+              onChange={(e) =>
+                onChange({ ...question, min: Math.trunc(Number(e.target.value)) })
+              }
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              {pts}-point scale: {min}–{max}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 pt-6">
+            <Switch
+              id={`likert-no-answer-${question.id}`}
+              checked={includeNoAnswer}
+              onCheckedChange={(checked) =>
+                onChange({ ...question, includeNoAnswer: checked })
+              }
+            />
+            <Label
+              htmlFor={`likert-no-answer-${question.id}`}
+              className="text-sm cursor-pointer"
+            >
+              Include {LIKERT_NO_ANSWER_VALUE} option
+            </Label>
+          </div>
+          {includeNoAnswer && (
+            <div className="col-span-2">
+              <Label htmlFor={`likert-no-answer-label-${question.id}`} className="block text-sm font-medium mb-2">
+                {LIKERT_NO_ANSWER_VALUE} option label
+              </Label>
+              <Input
+                id={`likert-no-answer-label-${question.id}`}
+                value={question.noAnswerLabel ?? DEFAULT_LIKERT_NO_ANSWER_LABEL}
+                onChange={(e) =>
+                  onChange({ ...question, noAnswerLabel: e.target.value })
+                }
+              />
+            </div>
+          )}
+          {likertScaleConflictsWithNoAnswer(question) && (
+            <p role="alert" className="col-span-2 text-sm text-destructive">
+              The separate {LIKERT_NO_ANSWER_VALUE} option cannot also be part of the scale.
+            </p>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-4">
           {[
@@ -478,14 +534,6 @@ function SortableQuestionCard({
 
 // ── Main view ─────────────────────────────────────────────────────────────────
 
-interface SurveyRow {
-  id: string;
-  title: string;
-  description: string | null;
-  is_active: boolean;
-  questions: SurveyQuestion[];
-}
-
 const CreateEditSurveyView = () => {
   const { surveyId } = useParams<{ surveyId: string }>();
   const navigate = useNavigate();
@@ -498,7 +546,12 @@ const CreateEditSurveyView = () => {
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteIndex, setDeleteIndex] = useState<number | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [videoPage, setVideoPage] = useState(false);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [introId, setIntroId] = useState("");
+  const [videoSurveys, setVideoSurveys] = useState<Survey[]>([]);
+  const [catalogError, setCatalogError] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   const initialized = useRef(false);
 
@@ -508,23 +561,27 @@ const CreateEditSurveyView = () => {
 
     const load = async () => {
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        setCurrentUserId(user?.id ?? null);
+        const { survey, error } = await getAdminSurvey(surveyId);
+        if (error) throw new Error(error);
+        if (!survey) throw new Error("Survey not found.");
 
-        const { data, error } = await supabase
-          .from("surveys")
-          .select("*")
-          .eq("id", surveyId)
-          .single<SurveyRow>();
+        setTitle(survey.title);
+        setDescription(survey.description ?? "");
+        setIsActive(survey.is_active);
+        const questions = survey.questions ?? [];
+        const video = getVideoQuestion(questions);
+        setVideoPage(!!video);
+        setVideoUrl(video?.options?.[0] ?? "");
+        setIntroId(questions.find((q) => q.id === INTRO_LINK_ID)?.options?.[0] ?? "");
+        setQuestions(questions.filter((q) => q.id !== INTRO_LINK_ID));
 
-        if (error) throw error;
-
-        setTitle(data.title);
-        setDescription(data.description ?? "");
-        setIsActive(data.is_active);
-        setQuestions((data.questions as SurveyQuestion[]) ?? []);
+        if (!video) {
+          const { surveys, error } = await listAdminSurveys();
+          setVideoSurveys((surveys ?? []).filter((entry) =>
+            entry.id !== surveyId && entry.is_active && getVideoQuestion(entry.questions),
+          ));
+          if (error) setCatalogError("Could not load available video pages.");
+        }
       } catch (err) {
         console.error("Error loading survey:", err);
       } finally {
@@ -551,25 +608,35 @@ const CreateEditSurveyView = () => {
 
   const handleSave = useCallback(async () => {
     if (!surveyId) return;
+    setSaveError("");
+    if (!videoPage && questions.some(likertScaleConflictsWithNoAnswer)) {
+      setSaveError(
+        `The separate ${LIKERT_NO_ANSWER_VALUE} option cannot also be part of a Likert scale.`,
+      );
+      return;
+    }
+    const videoId = videoPage ? parseYouTubeVideoId(videoUrl) : undefined;
+    if (videoPage && !videoId) {
+      setSaveError("Enter a valid YouTube video link.");
+      return;
+    }
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("surveys")
-        .update({
-          title: title.trim(),
-          description: description.trim() || null,
-          is_active: isActive,
-          questions,
-        })
-        .eq("id", surveyId);
+      const { error } = await updateAdminSurvey(surveyId, {
+        title: title.trim(),
+        description: description.trim() || null,
+        is_active: isActive,
+        questions: videoId ? [videoQuestion(videoId)] : introId ? [introLink(introId), ...questions] : questions,
+      });
 
-      if (error) throw error;
+      if (error) setSaveError(error);
     } catch (err) {
       console.error("Error saving survey:", err);
+      setSaveError("Could not save the survey.");
     } finally {
       setSaving(false);
     }
-  }, [surveyId, title, description, isActive, questions]);
+  }, [surveyId, title, description, isActive, questions, videoPage, videoUrl, introId]);
 
   const addQuestion = () => {
     const newQ: SurveyQuestion = {
@@ -609,7 +676,7 @@ const CreateEditSurveyView = () => {
           <div>
             <h2 className="text-xl font-semibold">Edit Survey</h2>
             <p className="text-sm text-muted-foreground mt-0.5">
-              {questions.length} question{questions.length !== 1 ? "s" : ""}
+              {videoPage ? "YouTube video page" : `${questions.length} question${questions.length !== 1 ? "s" : ""}`}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -618,7 +685,7 @@ const CreateEditSurveyView = () => {
               size="sm"
               onClick={() =>
                 navigate(
-                  `/survey?surveyId=${surveyId}&userId=${currentUserId ?? ""}`,
+                  `/survey?surveyId=${encodeURIComponent(surveyId ?? "")}&preview=1`,
                 )
               }
               className="flex items-center gap-2"
@@ -639,6 +706,7 @@ const CreateEditSurveyView = () => {
         </div>
 
         <div className="border border-t-0 rounded-b-lg space-y-6 p-6">
+          {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
           {/* Overview */}
           <div>
             <h3 className="text-lg font-semibold mb-4">Overview</h3>
@@ -662,6 +730,37 @@ const CreateEditSurveyView = () => {
                   rows={3}
                 />
               </div>
+              {videoPage ? (
+                <div className="space-y-2">
+                  <Label htmlFor="survey-video-url">YouTube video link</Label>
+                  <Input id="survey-video-url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} />
+                  <p className="text-sm text-muted-foreground">
+                    Use a video that allows embedding. This page records a response when playback ends.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="survey-intro-page">Intro video page (optional)</Label>
+                  <Select value={introId || "none"} onValueChange={(value) => setIntroId(value === "none" ? "" : value)}>
+                    <SelectTrigger id="survey-intro-page" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No intro video</SelectItem>
+                      {introId && !videoSurveys.some((entry) => entry.id === introId) && (
+                        <SelectItem value={introId}>Current video page (unavailable)</SelectItem>
+                      )}
+                      {videoSurveys.map((entry) => (
+                        <SelectItem key={entry.id} value={entry.id}>{entry.title}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    Create and open a YouTube video page first, then select it here. Participants see it before the survey questions.
+                  </p>
+                  {catalogError && <p role="alert" className="text-sm text-destructive">{catalogError}</p>}
+                </div>
+              )}
               <div className="flex items-center gap-3">
                 <Switch
                   id="survey-active"
@@ -679,7 +778,7 @@ const CreateEditSurveyView = () => {
           </div>
 
           {/* Questions */}
-          <div className="space-y-4">
+          {!videoPage && <div className="space-y-4">
             <h3 className="text-lg font-semibold">Questions</h3>
 
             {questions.length === 0 && (
@@ -723,7 +822,7 @@ const CreateEditSurveyView = () => {
               <Plus size={16} />
               Add question
             </Button>
-          </div>
+          </div>}
         </div>
       </div>
 

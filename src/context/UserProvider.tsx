@@ -1,17 +1,28 @@
 import { useEffect, useState } from "react";
 import { User } from "../types/user";
+import { UserRole } from "../types/user";
+import { useLocation } from "react-router-dom";
+import { recordPage, resetBrowserAnalytics } from "@/lib/browserAnalytics";
 import { useAuth } from "../hooks/useAuth";
 import { getUserData } from "../api/user";
 import { UserContext } from "./UserContext";
 import { supabase } from "@/lib/supabaseClient.ts";
 
 export const UserProvider = ({ children }: { children: React.ReactNode }) => {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, loading: authLoading } = useAuth();
+  const { pathname } = useLocation();
   const [userData, setUserData] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user || isPasswordRecovery) resetBrowserAnalytics();
+    else if (userData?.id === user.id && userData.role === UserRole.STUDENT) recordPage(user.id, pathname);
+    else if (userData?.id === user.id) resetBrowserAnalytics();
+  }, [authLoading, user, userData, isPasswordRecovery, pathname]);
 
   // Check for password recovery state and handle route protection
   useEffect(() => {
@@ -70,7 +81,7 @@ export const UserProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     fetchUserData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+  }, [user?.id, isPasswordRecovery]);
 
   const refetchUser = () => {
     fetchUserData();

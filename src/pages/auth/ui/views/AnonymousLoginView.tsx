@@ -1,11 +1,12 @@
-import { anonymousAuth } from "@/api/auth";
+import { anonymousAuth, createStudyHandoff } from "@/api/auth";
+import { appendBrowserSession } from "@/lib/browserAnalytics";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/lib/supabaseClient.ts";
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { generateSlug } from "random-word-slugs";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,61 @@ const AnonymousLoginView = () => {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const studyId = params.get("studySlug");
+  const studySlug = studyId && /^[A-Za-z0-9_-]+$/.test(studyId) ? studyId : undefined;
+  const signInErrorMessage = studySlug
+    ? "No account found with this username. Check your username or sign up."
+    : "No account found with this username. Check your username or use your study link to sign up.";
+  const localSiteUrl = import.meta.env.VITE_SITE_URL || "http://clovercode.test";
+
+  useEffect(() => {
+    const current = new URL(window.location.href);
+    if (
+      studySlug &&
+      current.port === "5173" &&
+      (current.hostname === "localhost" || current.hostname === "127.0.0.1")
+    ) {
+      const canonical = new URL(localSiteUrl);
+      current.protocol = canonical.protocol;
+      current.host = canonical.host;
+      window.location.replace(current.toString());
+    }
+  }, [studySlug, localSiteUrl]);
+
+  const continueToStudy = async (userId: string, studySlug: string) => {
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !data.session?.access_token) {
+      setError("Sign in again to continue to the study workspace.");
+      return;
+    }
+
+    const handoff = await createStudyHandoff(studySlug, data.session.access_token);
+    if (handoff.error) {
+      setError(handoff.error);
+      return;
+    }
+    if (handoff.surveyId) {
+      const params = new URLSearchParams({ surveyId: handoff.surveyId, userId, studySlug });
+      navigate(`/survey?${params.toString()}`, { replace: true });
+      return;
+    }
+    if (!handoff.handoffCode || !handoff.continueUrl) {
+      setError("Could not continue to the study workspace. Try signing in again.");
+      return;
+    }
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = handoff.continueUrl;
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "handoffCode";
+    input.value = handoff.handoffCode;
+    form.append(input);
+    appendBrowserSession(form, data.session.user.id);
+    document.body.append(form);
+    form.submit();
+  };
 
   const generateRandomUsername = (): void => {
     const newUsername = generateSlug(2, {
@@ -43,11 +99,9 @@ const AnonymousLoginView = () => {
     setLoading(true);
 
     try {
-      const result = await anonymousAuth("signin", username);
+      const result = await anonymousAuth("signin", username, undefined, studySlug);
       if (result.error) {
-        setError(
-          "No account found with this username. Try creating a new one.",
-        );
+        setError(signInErrorMessage);
         return;
       }
 
@@ -59,15 +113,19 @@ const AnonymousLoginView = () => {
         });
 
       if (signInError) {
-        setError(
-          "No account found with this username. Try creating a new one.",
-        );
+        setError(signInErrorMessage);
         return;
       }
 
-      if (data) {
+      if (!data.user || (result.userId && data.user.id !== result.userId)) {
+        setError("Could not verify your participant account. Sign in again.");
+        return;
+      }
+      if (studySlug) {
+        await continueToStudy(data.user.id, studySlug);
+      } else {
         toast.success("Signed in anonymously!");
-        navigate("/dashboard", { replace: true });
+        navigate("/dashboard/participant", { replace: true });
       }
     } catch (err) {
       console.error("Anonymous sign in error:", err);
@@ -78,6 +136,7 @@ const AnonymousLoginView = () => {
   };
 
   const handleSignUp = async () => {
+    if (!studySlug || !isConsent || !hasViewedConsent) return;
     if (!username.trim()) {
       setError("Please enter a username or generate one");
       return;
@@ -87,7 +146,7 @@ const AnonymousLoginView = () => {
     setLoading(true);
 
     try {
-      const result = await anonymousAuth("signup", username, isConsent);
+      const result = await anonymousAuth("signup", username, isConsent, studySlug);
       if (result.error) {
         setError(result.error);
         return;
@@ -105,10 +164,11 @@ const AnonymousLoginView = () => {
         return;
       }
 
-      if (data) {
-        toast.success("Anonymous account created successfully!");
-        navigate("/dashboard", { replace: true });
+      if (!data.user || (result.userId && data.user.id !== result.userId)) {
+        setError("Could not verify your participant account. Sign in again.");
+        return;
       }
+      await continueToStudy(data.user.id, studySlug);
     } catch (err) {
       console.error("Create anonymous account error:", err);
       setError("Failed to create account. Please try again.");
@@ -135,19 +195,21 @@ const AnonymousLoginView = () => {
   };
 
   return (
-    <div className="flex flex-col justify-center items-center w-full text-text flex-1">
+    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-8 text-text">
       <Card className="p-8 w-full max-w-md">
-        <Tabs value={mode} onValueChange={handleTabChange} className="w-full">
-          <TabsList className="grid w-full grid-cols-2 mb-6">
-            <TabsTrigger value="signin" className="flex items-center gap-2">
-              <LogIn size={16} />
-              Sign In
-            </TabsTrigger>
-            <TabsTrigger value="signup" className="flex items-center gap-2">
-              <UserPlus size={16} />
-              Sign Up
-            </TabsTrigger>
-          </TabsList>
+        <Tabs value={studySlug ? mode : "signin"} onValueChange={handleTabChange} className="w-full">
+          {studySlug && (
+            <TabsList className="grid w-full grid-cols-2 mb-6">
+              <TabsTrigger value="signin" className="flex items-center gap-2">
+                <LogIn size={16} />
+                Sign In
+              </TabsTrigger>
+              <TabsTrigger value="signup" className="flex items-center gap-2">
+                <UserPlus size={16} />
+                Sign Up
+              </TabsTrigger>
+            </TabsList>
+          )}
 
           <TabsContent value="signin" className="mt-0">
             <h2 className="text-2xl font-bold text-center mb-6">
@@ -251,7 +313,8 @@ const AnonymousLoginView = () => {
                   !username.trim() ||
                   username.trim().length < 6 ||
                   loading ||
-                  !hasViewedConsent
+                  !hasViewedConsent ||
+                  !isConsent
                 }
                 className="w-full disabled:bg-gray-600 disabled:cursor-not-allowed text-white py-6 text-md"
               >

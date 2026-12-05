@@ -30,6 +30,14 @@ It serves as a companion frontend to the [CLOVER API](https://github.com/TUClove
 
 ## Getting Started
 
+### Participant suggestion analytics (optional)
+
+The website's browser SDK identifies signed-in participants and sends its session ID with the study launch form. With PostHog project recording enabled, replay starts on the authorized participant timeline and in study workspaces that load `/assets/clover-workbench.js`. Find the person by their Clover account ID (PostHog distinct ID) and open their recordings. Visible DOM text and ordinary input values are readable; password fields are excluded. This does not redact secrets typed into ordinary editor or terminal text. Hidden form data, console logs and network payloads are not recorded. The editor extension still owns typing and suggestion telemetry.
+
+Build with `VITE_POSTHOG_KEY` (public project token) and `VITE_POSTHOG_HOST` (ingestion host, e.g. `https://us.i.posthog.com`). Use the router's PostHog project to see both services' events on the same account. Set these as GitHub Actions repository variables for Pages, Docker build arguments for the container, or in `.env.local` for Vite. Rebuild after changing them.
+
+In PostHog, create a funnel from `participant_suggestion_list_viewed` to `participant_suggestion_opened` to `participant_suggestion_timeline_navigated`. Break down the open step by `attention_check` to compare which suggestions participants revisit; a missing label means it was not recorded. The `distinct_id` is the signed-in account ID and `exposure_id` identifies the recorded suggestion exposure. These review events carry IDs and metadata; readable suggestion text is in replay snapshots.
+
 ### Install Node
 
 Installation instructions for NodeJS can be found [here](https://nodejs.org/en/download)
@@ -60,6 +68,18 @@ docker build \
 ### Environment Variables
 
 See [.env.example](./.env.example) for where to get all the variables you will need. Mainly a Supabase project and a Google Gemini API key.
+
+## Add an intro video to a study pre-survey
+
+1. In the admin dashboard, create a new survey with a **YouTube video link**. Use a video that allows embedding and open the page for responses.
+2. Edit the study’s pre-survey, select the new page under **Intro video page**, and save. If the study is already published, edit the published pre-survey used by the participant link.
+3. Use **Preview** to check that the video plays and the pre-survey opens afterward. Preview does not save a response.
+
+When YouTube reports that playback ended, participants can rewatch or click **Next page**. Clover saves the video completion on **Next page** before showing the pre-survey. You can view the completion in **Survey Data** by selecting the video page. The record includes the video ID and indicates that playback reached the end; it does not measure watch time or attention. Use a separate video page for each study if participants should watch it again.
+
+## Post-survey debrief
+
+After a participant completes their study’s published post-survey, the confirmation page explains Attention Checks and links to their **Event Timeline**. The API verifies enrollment and the saved response before returning the participant’s recorded suggestions, editor context, and typing from sessions linked to the study. The dashboard and debrief use the study’s configured survey ID, so no special query flag is needed on the post-survey link.
 
 ## Contributing
 
@@ -127,4 +147,3 @@ This project is licensed under the MIT License. See [LICENSE](./LICENSE.md) for 
 </table>
 
 [//]: # " readme: collaborators -end "
-
